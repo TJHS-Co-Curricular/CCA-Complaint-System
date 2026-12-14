@@ -1,6 +1,6 @@
 /**
  * Complaints.gs — 投诉记录：定稿提交、我的投诉、撤回（老师）；总览、改备注、作废、恢复（管理员）。
- * 记录永远不真正删除：撤回、作废只改状态，照片保留。
+ * 撤回、作废只改状态，照片保留。只有管理员的「永久删除」（adminDeleteComplaint）会真正删掉记录。
  */
 
 const FINAL_CACHE_SEC = 6 * 60 * 60;
@@ -285,5 +285,50 @@ function adminRestore(id) {
     r['状态'] = STATUS.VALID;
     log_(c.email, '恢复', String(id), '原作废原因：' + (r['作废原因'] || ''));
     r['作废原因'] = '';
+  });
+}
+
+/**
+ * 永久删除一则投诉（管理员，例如清掉测试投诉）。维护者定（2026-12-14）。
+ *  - 必须填原因，而且要再打一次编号确认。
+ *  - 删掉「投诉记录」和「照片」表里的行；照片和缩图放进 Drive 回收站（30 天内可以还原）。
+ *  - 操作日志保留一笔「删除」：对象、投诉者、提交时间、照片数、原因（不含投诉内容）。
+ *  - 编号不会重用（下一个编号仍按计数器往下排）。
+ */
+function adminDeleteComplaint(id, confirmId, reason) {
+  const c = adminCtx_();
+  const why = cleanText_(reason, LIMITS.REASON, '删除原因', true);
+  const bad = checkDeleteConfirm_(id, confirmId);
+  if (bad) throw userError_(bad);
+  return withLock_(function () {
+    const t = readTable_(SHEETS.COMPLAINTS);
+    const r = adminRow_(t, id);
+    const pt = readTable_(SHEETS.PHOTOS);
+    const photos = pt.rows.filter(function (p) { return String(p['编号']) === String(id); });
+
+    let trashed = 0;
+    const failed = [];
+    photos.forEach(function (p) {
+      [p['Drive文件ID'], p['缩图文件ID']].forEach(function (fid) {
+        if (!fid) return;
+        try {
+          DriveApp.getFileById(String(fid)).setTrashed(true);
+          trashed++;
+        } catch (e) {
+          failed.push(String(fid));
+        }
+      });
+    });
+
+    // 从下往上删行，行号才不会错位
+    photos.map(function (p) { return p._row; }).sort(function (a, b) { return b - a; })
+      .forEach(function (row) { pt.sheet.deleteRow(row); });
+    t.sheet.deleteRow(r._row);
+
+    log_(c.email, '删除', String(id),
+      r['对象类型'] + '「' + r['对象名称'] + '」，投诉者 ' + r['投诉者邮箱'] + '，提交于 ' + fmtTime_(r['提交时间']) +
+      '，状态 ' + r['状态'] + '，照片 ' + photos.length + ' 张（放进回收站 ' + trashed + ' 个文件' +
+      (failed.length ? '，找不到 ' + failed.length + ' 个' : '') + '）。原因：' + why);
+    return { id: String(id), trashed: trashed, failed: failed.length };
   });
 }

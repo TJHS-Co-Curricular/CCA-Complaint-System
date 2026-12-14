@@ -44,17 +44,13 @@
     r.addEventListener('change', function () {
       App.$all('#f-type label').forEach(function (l) { l.classList.toggle('on', l.querySelector('input').checked); });
       picked = null;
-      $('#f-search').value = '';
-      $('#f-search').disabled = false;
       $('#f-target').disabled = false;
       renderTargets();
     });
   });
-  $('#f-search').addEventListener('input', renderTargets);
   $('#f-target').addEventListener('change', function () {
-    var o = $('#f-target').selectedOptions[0];
-    picked = o ? { name: o.value, type: currentType() } : null;
-    $('#target-picked').textContent = picked ? picked.name : '（未选）';
+    var v = $('#f-target').value;
+    picked = v ? { name: v, type: currentType() } : null;
   });
 
   function currentType() {
@@ -62,18 +58,15 @@
     return r ? r.value : '';
   }
 
+  /** 对象名称下拉：只列出这个类型、启用中的单位。 */
   function renderTargets() {
     var type = currentType();
-    var q = $('#f-search').value.replace(/\s+/g, '').toLowerCase();
-    var list = (boot ? boot.units : []).filter(function (u) {
-      return u.type === type && (!q || u.name.replace(/\s+/g, '').toLowerCase().indexOf(q) >= 0);
-    });
-    var sel = $('#f-target');
-    sel.innerHTML = list.length ? list.map(function (u) {
-      return '<option value="' + esc(u.name) + '"' + (picked && picked.name === u.name ? ' selected' : '') + '>' + esc(u.name) + '</option>';
-    }).join('') : '<option disabled>（没有符合的' + esc(type) + '）</option>';
-    if (list.length === 1 && !picked) { sel.selectedIndex = 0; sel.dispatchEvent(new Event('change')); }
-    if (!picked) $('#target-picked').textContent = '（未选）';
+    var list = (boot ? boot.units : []).filter(function (u) { return u.type === type; });
+    $('#f-target').innerHTML = list.length
+      ? '<option value="">（请选择' + esc(type) + '）</option>' + list.map(function (u) {
+        return '<option value="' + esc(u.name) + '">' + esc(u.name) + '</option>';
+      }).join('')
+      : '<option value="">（名单里还没有' + esc(type) + '，请联络联课活动处）</option>';
   }
 
   $('#f-content').addEventListener('input', function () {
@@ -171,7 +164,7 @@
     var errs = [];
     if (!name) errs.push('请填写你的姓名。');
     if (!currentType()) errs.push('请选择对象类型（班级或学会）。');
-    else if (!picked) errs.push('请在列表里点选对象名称。');
+    else if (!picked) errs.push('请选择对象名称。');
     if (!content) errs.push('请填写投诉事项。');
     if (photos.some(function (p) { return p.state === 'wait'; })) errs.push('照片还在处理中，请等一下。');
     if (photos.length < boot.minPhotos) errs.push('至少要选 ' + boot.minPhotos + ' 张照片。');
@@ -227,13 +220,10 @@
     picked = null;
     $('#f-content').value = '';
     $('#content-count').textContent = '0';
-    $('#f-search').value = '';
     App.$all('#f-type input').forEach(function (r) { r.checked = false; });
     App.$all('#f-type label').forEach(function (l) { l.classList.remove('on'); });
-    $('#f-search').disabled = true;
     $('#f-target').disabled = true;
-    $('#f-target').innerHTML = '';
-    $('#target-picked').textContent = '（未选）';
+    $('#f-target').innerHTML = '<option value="">（先选对象类型）</option>';
     $('#upload-box').classList.add('hidden');
     $('#submit-btn').textContent = '提交';
     showErr('');

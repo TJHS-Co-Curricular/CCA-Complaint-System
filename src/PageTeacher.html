@@ -10,7 +10,7 @@
   <header class="topbar noprint">
     <div class="wrap">
       <div class="title">班级 / 学会投诉记录<small>循人中学联课活动处</small></div>
-      <a class="btn small hidden" id="admin-link" href="?page=admin">管理页面</a>
+      <a class="btn small hidden" id="admin-link" href="<?= appUrl ?>?page=admin">管理页面</a>
       <button class="theme-btn" type="button">主题：自动</button>
       <nav class="tabs">
         <button class="tab on" data-tab="submit" type="button">提交投诉</button>
@@ -27,7 +27,7 @@
       <div id="closed" class="notice warn hidden">目前暂停提交投诉（例如假期）。如有急事请直接联络联课活动处。</div>
 
       <form id="form" class="card hidden" autocomplete="off" novalidate>
-        <div class="row">
+        <div class="row top">
           <div class="field">
             <label for="f-name">投诉者姓名 <span class="req">*</span></label>
             <input type="text" id="f-name">
@@ -48,10 +48,8 @@
         </div>
 
         <div class="field">
-          <label for="f-search">对象名称 <span class="req">*</span></label>
-          <input type="search" id="f-search" placeholder="先选类型，再输入文字搜索" disabled>
-          <select id="f-target" size="6" disabled></select>
-          <div class="hint" id="target-hint">已选：<b id="target-picked">（未选）</b></div>
+          <label for="f-target">对象名称 <span class="req">*</span></label>
+          <select id="f-target" disabled><option value="">（先选对象类型）</option></select>
         </div>
 
         <div class="field">

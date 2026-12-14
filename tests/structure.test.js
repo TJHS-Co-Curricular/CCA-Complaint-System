@@ -66,6 +66,15 @@ test('上传照片：accept="image/*" multiple，不加 capture', () => {
   assert.ok(!/capture/.test(s));
 });
 
+test('页面之间的链接用完整网址（相对网址在 Google 内框里会变成空白页）', () => {
+  ['PageTeacher.html', 'PageAdmin.html'].forEach((f) => {
+    const s = read(f);
+    assert.ok(!/href="\?/.test(s), f + ' 有相对网址的链接');
+    assert.ok(s.includes('href="<?= appUrl ?>'), f + ' 要用 appUrl');
+  });
+  assert.ok(read('Main.gs').includes('t.appUrl = ScriptApp.getService().getUrl();'));
+});
+
 test('.gitignore 排除 .clasp.json 和个人资料文件夹', () => {
   const g = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
   ['.clasp.json', 'Result/', 'data/', 'output/'].forEach((x) => assert.ok(g.split(/\r?\n/).indexOf(x) >= 0, x));

@@ -22,6 +22,8 @@ function doGet(e) {
   t.appVersion = APP_VERSION;
   t.year = new Date().getFullYear();
   t.message = message;
+  // 网页在 Google 的内框（googleusercontent.com）里执行，相对网址会跳错地方，所以链接一律用完整网址
+  t.appUrl = ScriptApp.getService().getUrl();
   return t.evaluate()
     .setTitle(APP_SHORT + ' · 循人中学联课活动处')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');

@@ -158,7 +158,9 @@
       '<div class="actions"><button class="btn primary" type="button" data-note>保存备注</button>' +
       (r.status === '有效' ? '<button class="btn danger" type="button" data-void>作废</button>' : '') +
       (r.status === '已作废' ? '<button class="btn" type="button" data-restore>恢复为有效</button>' : '') +
-      '</div>');
+      '</div>' +
+      '<div class="notice bad" style="margin-top:16px">永久删除：记录从 Sheet 删掉，照片放进 Drive 回收站（30 天内可还原），不能在系统里恢复。只用来清掉测试或误交的投诉；一般情况请用「作废」。' +
+      '<div class="actions"><button class="btn danger small" type="button" data-delete>永久删除这则投诉</button></div></div>');
 
     App.api('getThumbs', [id]).then(function (map) {
       var list = map[id] || [];
@@ -193,6 +195,22 @@
         if (!ok) return;
         App.api('adminRestore', id).then(function (nr) { replaceRow(nr); m.close(); openDetail(id); ui.toast(id + ' 已恢复。'); }).catch(fail);
       });
+    });
+    $('[data-delete]', m.el).addEventListener('click', function () {
+      ui.prompt('永久删除 ' + id + '（' + r.type + '：' + r.target + '）\n请填写删除原因（会写进操作日志），例：测试投诉：',
+        { multiline: true, required: true, max: 500, okText: '下一步', danger: true }).then(function (why) {
+        if (why == null) return null;
+        return ui.prompt('最后确认：删除后不能在系统里恢复。\n请输入编号 ' + id + ' 确认删除：',
+          { required: true, max: 30, okText: '永久删除', danger: true }).then(function (typed) {
+          if (typed == null) return null;
+          return App.api('adminDeleteComplaint', id, typed, why).then(function (res) {
+            all = all.filter(function (x) { return x.id !== id; });
+            renderList();
+            m.close();
+            ui.toast(id + ' 已删除，' + res.trashed + ' 个照片文件放进回收站' + (res.failed ? '，' + res.failed + ' 个找不到' : '') + '。');
+          });
+        });
+      }).catch(fail);
     });
   }
 

@@ -171,6 +171,16 @@ function stripJpegDataUrl_(s) {
   return str;
 }
 
+/** 永久删除前，管理员要再打一次编号。对了回传 null，不对回传中文原因。 */
+function checkDeleteConfirm_(id, typed) {
+  const want = String(id == null ? '' : id).trim();
+  if (!want) return '没有指定要删除的编号。';
+  if (String(typed == null ? '' : typed).trim().toUpperCase() !== want.toUpperCase()) {
+    return '确认编号打得不对（要打 ' + want + '），没有删除。';
+  }
+  return null;
+}
+
 /* ---------- 文件夹 / 文件名 ---------- */
 
 /** Drive 文件夹、文件名里不要出现 / \ : * ? " < > | 等符号。 */

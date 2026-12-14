@@ -108,6 +108,15 @@ test('写进 Sheet 的文字一律加 \' （防公式、防自动转日期）', 
   assert.equal(s(3), 3);
 });
 
+test('永久删除：要再打一次编号确认（维护者定 2026-12-14）', () => {
+  const chk = get('checkDeleteConfirm_');
+  assert.equal(chk('TS2026-001', 'TS2026-001'), null);
+  assert.equal(chk('TS2026-001', ' ts2026-001 '), null);
+  assert.match(chk('TS2026-001', 'TS2026-002'), /打得不对/);
+  assert.match(chk('TS2026-001', ''), /打得不对/);
+  assert.match(chk('', ''), /没有指定/);
+});
+
 test('文件名：去掉 Drive 不适合的符号', () => {
   assert.equal(get('photoFileName_')('TS2026-001', '高二理A', 1), 'TS2026-001_高二理A_1.jpg');
   assert.equal(get('safeFileName_')('a/b:c'), 'a_b_c');

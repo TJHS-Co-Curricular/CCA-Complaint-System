@@ -6,6 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, publicFunctions, fakeProps, fakeSession } = require('./load');
 
+const FAKE_APP = { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/test/exec' }) };
 const NOT_API = ['doGet', 'include', 'setup'];   // 不是给 google.script.run 用的（各自另外测）
 const api = publicFunctions().map((f) => f.name).filter((n) => NOT_API.indexOf(n) < 0);
 
@@ -60,6 +61,7 @@ test('doGet：被挡的账号只看到「本系统仅供教师使用」；非管
       Session: fakeSession(email),
       PropertiesService: fakeProps({}),
       SpreadsheetApp: { openById() { throw new Error('无'); } },
+      ScriptApp: FAKE_APP,
       HtmlService: {
         createTemplateFromFile(f) { file = f; const t = { evaluate() { msg = t.message; return out; } }; return t; }
       }
@@ -80,6 +82,7 @@ test('BOOTSTRAP_ADMIN 可以进管理页面', () => {
     Session: fakeSession('boss@school.test'),
     PropertiesService: fakeProps({ BOOTSTRAP_ADMIN: 'Boss@School.test' }),
     SpreadsheetApp: { openById() { throw new Error('无'); } },
+    ScriptApp: FAKE_APP,
     HtmlService: { createTemplateFromFile(f) { file = f; return { evaluate: () => out }; } }
   });
   get('doGet')({ parameter: { page: 'admin' } });
