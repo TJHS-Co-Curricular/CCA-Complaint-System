@@ -4,6 +4,7 @@
  *  2. 写入默认设置（只补缺的，不改已经写的值）。
  *  3. BOOTSTRAP_ADMIN 有设定时，加进「管理员」表，并加成照片根文件夹的查看者。
  *  4. 安装每天凌晨 3 点清理暂存照片的触发器。
+ *  5. 锁住全部工作表：只有部署者（联课处公用账号）能直接改；老师和管理员一律经过网页。
  * 可以重复执行，不会弄坏已有的资料。
  */
 
@@ -83,7 +84,36 @@ function setup() {
     report.push('安装每天凌晨 3 点清理暂存照片的触发器');
   }
 
+  // 6. 锁住全部工作表（Sheet 是数据库，避免有人直接改坏）
+  const locked = protectAllSheets_(ss);
+  report.push('锁住工作表：' + locked.join('、') + '（只有部署者能直接改）');
+
   log_(currentEmail_(), '改设置', '', 'setup()：' + report.join('；'));
   console.log('setup() 完成（' + APP_TITLE + ' v' + APP_VERSION + '）：\n- ' + report.join('\n- '));
   return report;
+}
+
+const PROTECT_NOTE_ = '投诉记录系统：请用网页修改';
+
+/**
+ * 锁住 Sheet 里的全部工作表：只有部署者（执行 setup() 的公用账号）能编辑，其他编辑者和「网域可编辑」都拿掉。
+ * 网页的写入以部署者身份执行，不受影响。重复执行不会叠加保护（本系统加的保护先拿掉再加）；
+ * 别人手动加的其它保护不动。回传锁住的工作表名称。
+ */
+function protectAllSheets_(ss) {
+  const me = normEmail_(Session.getEffectiveUser().getEmail());
+  return ss.getSheets().map(function (sh) {
+    sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function (p) {
+      if (p.getDescription && p.getDescription() === PROTECT_NOTE_) p.remove();
+    });
+    const p = sh.protect().setDescription(PROTECT_NOTE_);
+    try {
+      p.removeEditors(p.getEditors().filter(function (u) { return normEmail_(u.getEmail()) !== me; }));
+      if (p.canDomainEdit()) p.setDomainEdit(false);
+    } catch (e) {
+      // Sheet 的拥有者不能被移出编辑者；其它人照样已经拿掉
+      console.warn('锁「' + sh.getName() + '」时有编辑者没能移除：' + e.message);
+    }
+    return sh.getName();
+  });
 }

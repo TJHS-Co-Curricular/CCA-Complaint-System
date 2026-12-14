@@ -40,7 +40,7 @@ class FakeSheet {
   guard() {
     if (!this.prot) return;
     const who = this.g.effective();
-    if (this.prot.editors.indexOf(who) < 0) throw new Error('分页「' + this.name + '」受保护，' + who + ' 不能直接改');
+    if (this.prot.editors.indexOf(who) < 0 && this.prot.editors.length) throw new Error('分页「' + this.name + '」受保护，' + who + ' 不能直接改');
   }
   /** 真的 Sheet 会把开头的 ' 当成「纯文字」标记，不存进格子 */
   put(r, c, x) {
@@ -63,11 +63,12 @@ class FakeSheet {
   protect() {
     const sh = this;
     const p = {
-      editors: [DEPLOYER, sh.g.me()].filter((x, i, a) => x && a.indexOf(x) === i),
+      editors: [DEPLOYER, 'editor@school.test'],   // 新的保护：原本能编辑 Sheet 的人都在里面
+      description: '',
       domainEdit: true,
       setDescription(d) { p.description = d; return p; },
+      getDescription() { return p.description; },
       getEditors() { return p.editors.map((e) => ({ getEmail: () => e })); },
-      addEditor(e) { if (p.editors.indexOf(e) < 0) p.editors.push(e); return p; },
       removeEditors(list) { const rm = list.map((u) => (typeof u === 'string' ? u : u.getEmail())); p.editors = p.editors.filter((e) => rm.indexOf(e) < 0); return p; },
       canDomainEdit() { return p.domainEdit; },
       setDomainEdit(b) { p.domainEdit = b; return p; },

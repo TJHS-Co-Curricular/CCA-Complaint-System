@@ -49,6 +49,19 @@ test('setup()：建好 6 个工作表和标题，再执行一次只补不改', (
   assert.equal(e.g.triggers.length, 1, '清理暂存的触发器只装一次');
 });
 
+test('setup()：工作表全部锁住，只有部署者能改，网域不能编辑；再执行一次不会叠加保护（维护者定 2026-12-14）', () => {
+  const e = env();
+  e.as(DEPLOYER, () => e.get('setup')());
+  e.g.ss.getSheets().forEach((sh) => {
+    assert.ok(sh.prot, sh.name + ' 没有锁');
+    assert.deepEqual(sh.prot.editors, [DEPLOYER], sh.name);
+    assert.equal(sh.prot.domainEdit, false, sh.name);
+    assert.equal(sh.getProtections().length, 1, sh.name);
+  });
+  // 锁住之后网页照样能写（网页以部署者身份执行）
+  assert.match(submit(e, T1).id, /-001$/);
+});
+
 test('提交：发编号、照片移到正式文件夹、写记录和日志', () => {
   const e = env();
   const r = submit(e, T1);
