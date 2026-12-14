@@ -1,61 +1,59 @@
 # CLAUDE.md — 班级/学会投诉记录系统（CCA-Complaint-System）
 
-> 通用规范在全局规则（`~/.claude/rules/zhijie-standard/`），这里**只写本项目特有、或和全局不同的内容**。
-> 版本记录见 `CHANGELOG.md`；当前版本见 `src/Version.gs` 的 `APP_VERSION`。
+> 通用规范在全局规则（`~/.claude/rules/zhijie-standard/`，Apps Script 项目看 `lang-apps-script.md`），这里**只写本项目特有、或和全局不同的内容**。
+> 和全局不同的地方写在「本项目例外」，并说明原因。版本记录见 `CHANGELOG.md`；当前版本见 `apps-script/Config.gs` 的 `APP_VERSION`。
+> 本项目 2026-12-14 对齐 `claude-rules/templates/apps-script` 起始包（分支 `align-standard`）。
 
 ## 1. 项目一句话
 
-老师在网页上提交对班级或学会的投诉（必须附照片），联课活动处**只收集、存档**，不审核、不通知被投诉单位；学年评鉴时管理员用「统计」「导出」取资料。
-用 Google Apps Script 网页应用 + Google Sheet（数据库）+ Google Drive（照片）。
+老师用网页提交对班级或学会的投诉（必须附照片），联课活动处**只收集、存档**，不审核、不通知被投诉单位；学年评鉴时管理员用「统计」「导出」取资料。
+资料存在独立的 Google Sheet（当数据库，锁死）、照片存在 Google Drive，用 clasp + `push.js` 发布。
 
-## 2. 技术栈
-
-| 项目 | 内容 |
-|---|---|
-| 平台 | Google Apps Script（V8），网页应用：执行身份 = 部署者（联课处公用账号），访问 = 学校网域 |
-| 部署 | `clasp push`（`rootDir = src`），真正的 `.clasp.json` 不进 git，只有 `.clasp.json.example` |
-| 高级服务 | Drive API v3（只用来管理根文件夹的查看者权限、检查根文件夹） |
-| 前端 | HtmlService 模板 + 原生 JS（命名空间 `App`），手写 CSS，不用框架和 CSS 库 |
-| 外网资源 | 只有 heic2any（jsDelivr CDN），而且**只在遇到 HEIC 照片时才加载** |
-| 测试 | `node --test tests/`（零依赖，把 `src/*.gs` 载入 vm，用假的 Apps Script 服务） |
-
-## 3. 目录结构
+## 2. 文件夹
 
 ```
-src/                 ← clasp 只推送这个文件夹
+push.js              发布（跑测试 → 改版本号、CHANGELOG、README → clasp push → 核对线上版本）
+tests/               node --test，只用合成资料
+  run_tests.js       测试入口（转呼叫 node --test）
+  rules.test.js      起始包的「规矩检查」
+  fake-google.js     假的 Sheet（含保护）/ Drive / Cache / Lock
+  storage.test.js    完整流程：安装 → 上传 → 定稿 → 撤回 / 作废 / 删除 → 统计 / 导出
+  preview.js         用假资料在本机看网页（127.0.0.1:15040）
+docs/test-checklist.md   老师 A / 老师 B / 管理员 手动测试清单
+apps-script/         ← clasp 的根目录，这里的文件全部会上传到 Google
+  .clasp.json        真正的 scriptId（不进 git；只提交 .clasp.json.example）
   appsscript.json    时区、网页应用设置、Drive v3 高级服务、权限范围
-  Version.gs         APP_VERSION（唯一来源）
+  Config.gs          APP_VERSION / APP_DATE（唯一来源）、程序名；Script Properties 设置、系统设置页
   Validate.gs        ★ 纯函数：常量、输入检查、编号、撤回期限、暂存记录核对、CSV、批量解析、设置检查
   Db.gs              Sheet 当数据库：工作表定义、按标题读写、withLock_()、时间格式
-  Config.gs          Script Properties 设置、验证根文件夹 / Sheet、系统设置页
   Auth.gs            ctx_() / adminCtx_()：认人、BLOCKED_EMAIL_REGEX、管理员
   DriveAccess.gs     管理员的 Drive 查看者权限（不发通知信）
   Photos.gs          暂存上传、核对、文件夹、缩图 / 大图、清理暂存
-  Complaints.gs      定稿提交、我的投诉、撤回、总览、备注、作废 / 恢复
-  Lists.gs           班级学会、教师、管理员名单
+  Complaints.gs      定稿提交、我的投诉、撤回、总览、备注、作废 / 恢复、永久删除
+  Lists.gs           班级学会、教师、管理员名单（批量：整批写或整批不写）
   Stats.gs           统计、导出 CSV
   AuditLog.gs        操作日志
-  Setup.gs           setup()（第一次安装，可重复执行）
-  Main.gs            doGet()、include()
-  Page*.html         页面；Css.html；Js*.html（前端逻辑）
-tests/               node --test（只用合成资料）
-docs/test-checklist.md   老师 A / 老师 B / 管理员 手动测试清单
+  Setup.gs           setup()：建表、补标题和设置、第一位管理员、触发器、锁工作表（可重复执行）
+  Main.gs            doGet()、include_()
+  Theme.html         颜色变量（规范名字）、深色模式三段、全部样式
+  Page*.html         老师页 / 管理页（?page=admin）/ 没有权限
+  Js*.html           前端逻辑（命名空间 App，所有后端呼叫经过 App.api）
 ```
 
-- 后端函数：名字**不以 `_` 结尾**的才是给网页调用的 API；内部函数一律 `_` 结尾（Apps Script 不让网页调用 `_` 结尾的函数）。
-- 数据流：Photos/Complaints（读写）→ Validate（规则）→ 网页；网页筛选和导出共用同一组编号（导出送的是网页上筛选出来的编号清单），所以两边一定一样。
+- 数据流：Photos / Complaints（读写）→ Validate（规则）→ 网页；网页筛选和导出共用同一组编号（导出送的是网页上筛选出来的编号清单），所以两边一定一样。
 
-## 4. 领域知识（改代码前必读）
+## 3. 部署
 
-- **撤回、作废只改「状态」**，照片保留。会真正删掉行的只有两处：管理员的「永久删除」投诉（`adminDeleteComplaint`，照片放进 Drive 回收站），以及移除管理员。
-- **写进 Sheet 的文字一律加 `'`**（`sheetSafe_`）：防公式、防「2-1」被转成日期。所以 Sheet 的栏位格式要保持「自动」，**不要设成「纯文字」**（否则 `'` 会被当成内容）。
-- 读表按**标题名**找栏，老师挪动栏的顺序没关系；改标题名会出错。
-- `google.script.run` 不能回传 Date，后端一律先 `fmtTime_()` 变成文字。
-- 缩图：上传时浏览器另外产生 400px 缩图，存在 `根/_系统/缩图/年份/`；后端读出来转 base64，CacheService 缓存 6 小时（每项 < 100 KB）。大图不缓存。
-- 编号计数器存在 Script Properties `SEQ_<年份>`，发号时再和表里同年最大号比较，取大的。
-- 时间、年份一律用 `appsscript.json` 的时区（Asia/Kuala_Lumpur）。
+| 部署 | 执行身份 | 访问 | 网址 |
+|---|---|---|---|
+| 老师页 + 管理页（`?page=admin`） | 我（联课处公用账号） | 学校网域 | 只有一个正式部署（2026-12-14 是 `@7 - v1.2.0`），另有编辑器自带的 `@HEAD` 测试部署 |
 
-## 5. 已确认的规则
+- 发布：`node push.js "标题"`，再到「管理部署 › 编辑 › 新版本」。不要 `clasp deploy`、不要新建部署。
+- 定时触发器：`cleanupTempUploads`（每天凌晨 3 点，`setup()` 安装）——**函数名不能改**。
+- `setup()` 在 Apps Script 编辑器手动执行（只有部署者本人可以）。
+- 权限（scope）：`spreadsheets`、`drive`、`userinfo.email`、`script.scriptapp`。改了要用 `push.js --manifest`，再执行一次 `setup()` 授权。
+
+## 4. 已确认的规则
 
 | 项目 | 决定 | 来源 |
 |---|---|---|
@@ -69,31 +67,52 @@ docs/test-checklist.md   老师 A / 老师 B / 管理员 手动测试清单
 | 永久删除投诉 | 管理员可以在投诉详情永久删除（清测试 / 误交）：要填原因、再打一次编号确认；照片放进 Drive 回收站；日志保留一笔（不含投诉内容）；编号不重用 | 维护者定（2026-12-14），取代原需求「记录不做真正的删除」 |
 | 对象名称 | 普通下拉选单（先选类型），不用搜索框 | 维护者定（2026-12-14） |
 | 统计 | 只算「有效」 | 需求文件（2026-12-14） |
-| 班级学会改名 | 只改名单，旧记录保留原名称 | 维护者的解读，待确认 |
+| 工作表锁住 | `setup()` 锁住全部工作表，只有部署者能直接改 | 维护者定（2026-12-14，对齐规范） |
+| 批量贴上 | 有一行不对就整批不写 | 维护者定（2026-12-14，对齐规范） |
 
 ### 四项补充安全规则（维护者定 2026-12-14，都有测试锁住）
 
-1. **上传批次 token**：每次提交产生 32 位十六进制 token。暂存文件的 description 记 `上传者邮箱 + token + 种类 + 序号 + 时间`（`makeTempDescriptor_`）。定稿时（在锁里面）逐个核对：还在暂存文件夹、属于当前使用者、同一个 token、种类对（`checkTempDescriptor_`），有一个不合格就整则拒绝。清理暂存也只按这个记录的时间判断，看不懂的不动。→ `tests/temp-upload.test.js`
+1. **上传批次 token**：每次提交产生 32 位十六进制 token。暂存文件的 description 记 `上传者邮箱 + token + 种类 + 序号 + 时间`（`makeTempDescriptor_`）。定稿时（在锁里面）逐个核对：还在暂存文件夹、属于当前使用者、同一个 token、种类对（`checkTempDescriptor_`），有一个不合格就整则拒绝。清理暂存也只按这个记录的时间判断，看不懂的不动。→ `tests/temp-upload.test.js`、`tests/storage.test.js`
 2. **BLOCKED_EMAIL_REGEX**（Script Properties，系统设置可改，默认 `^a\d+@`，不分大小写）：符合的账号打开网页只看到「本系统仅供教师使用」，**所有后端函数**在 `ctx_()` 就拒绝；教师表（单个新增、批量、自填）和管理员都不能加入这种账号；保存的新正则如果会挡住保存者自己，拒绝保存。→ `tests/permission.test.js`、`tests/validate.test.js`
 3. **CSV 公式注入**：以 `= + - @`（以及 Tab、回车）开头的字段前面加 `'`（`csvCell_`）。→ `tests/csv.test.js`
 4. **Drive 查看者权限**：用 Drive 高级服务 `Drive.Permissions.create(..., { sendNotificationEmail: false })`，**不准**用 `DriveApp` 的 `addViewer()` / `addEditor()`（会发通知信）。移除时只移除 `reader` 角色，别人手动给的编辑者不动。→ `tests/structure.test.js`
 
-**还没得到答复的：**
-- 班级学会改名后，旧记录要不要跟着改名（目前不改，统计会分开算新旧名称）。
+### 领域知识（改代码前必读）
 
-## 6. 本项目例外（和全局规则不同的地方）
+- **撤回、作废只改「状态」**，照片保留。
+- **写进 Sheet 的文字一律加 `'`**（`sheetSafe_`）：防公式、防「2-1」被转成日期。所以 Sheet 的栏位格式要保持「自动」，**不要设成「纯文字」**（否则 `'` 会被当成内容）。
+- `google.script.run` 不能回传 Date，后端一律先 `fmtTime_()` 变成文字。
+- 缩图：上传时浏览器另外产生 400px 缩图，存在 `根/_系统/缩图/年份/`；后端读出来转 base64，CacheService 缓存 6 小时（每项 < 100 KB）。大图不缓存。
+- 编号计数器存在 Script Properties `SEQ_<年份>`，发号时再和表里同年最大号比较，取大的。
 
-- **不是 exe、不开本机服务器**：Apps Script 网页应用，部署在 Google。全局的 F1 启动横幅、端口、`config.ini`、`logs/` 文件夹、打包脚本都不适用。
-- **设置放 Script Properties**，不是 `config/config.ini`（Apps Script 没有本地文件）；在 Admin「系统设置」页修改，保存前全部验证。
-- **日志**：操作日志写在 Sheet「操作日志」；程序错误用 `console.error`（Apps Script 的执行记录）。
-- **外网**：heic2any 从 CDN 按需加载（维护者定 2026-12-14），其余不连外网资源。
-- **测试**：`node --test`（Node 内建），不是 Python unittest。
-- 没有 `Result/`、`data/`：资料在 Google Sheet 和 Drive，不在本机。
-
-## 7. 绝对不能改
+### 绝对不能改
 
 1. Sheet 的工作表名和标题名（`Db.gs` 的 `SHEETS`）——改了旧资料读不到。要加栏只能加新标题，`setup()` 会补上。
 2. 编号格式 `<前缀><年份>-<三位流水号>`，以及 `SEQ_<年份>` 计数器。
-3. Script Properties 的键名（`ROOT_FOLDER_ID` 等）。
+3. Script Properties 的键名（`ROOT_FOLDER_ID`、`SPREADSHEET_ID`、`MAX_PHOTOS`、`MIN_PHOTOS`、`WITHDRAW_DAYS`、`SUBMISSION_OPEN`、`ID_PREFIX`、`BLOCKED_EMAIL_REGEX`、`BOOTSTRAP_ADMIN`）。
 4. 暂存文件 description 的格式（`app: 'cca-complaint'`）——改了，未定稿的照片会全部失效。
 5. 状态文字：`有效`、`已撤回`、`已作废`。
+6. 触发器函数名 `cleanupTempUploads`；Drive 文件夹名 `_系统/暂存`、`_系统/缩图`；主题偏好的保存键 `cca-theme`。
+
+## 5. 本项目例外
+
+| 和规范不同 | 原因 | 维护者定 |
+|---|---|---|
+| 身份检查叫 `ctx_()` / `adminCtx_()`（= 起始包的 `requireUser_` / `requireAdmin_`） | 第一版就这样写，规范允许各项目自己取名；`tests/rules.test.js` 按这两个名字检查 | 2026-12-14 |
+| 公开函数（名字不以 `_` 结尾、不用 `ctx_()`）：`doGet`（里面调用 `ctx_()` 决定显示哪一页）、`setup`（第一行检查是不是部署者本人）、`cleanupTempUploads`（触发器叫的，检查触发器 ID / 部署者，否则 `adminCtx_()`） | `setup` 要在编辑器的「执行」选单出现，名字不能以 `_` 结尾；触发器函数名不能改 | 2026-12-14 |
+| 独立 Sheet（用 `SPREADSHEET_ID` 打开），不是绑定脚本：没有试算表选单、没有「设定」分页；设置放 Script Properties，在管理页「系统设置」改；修改记录的工作表叫「操作日志」 | 第一版的结构；工作表名不能改 | 2026-12-14 |
+| 时间存成 Sheet 的日期格式，不是文字 | 旧资料都是日期，改成文字会新旧混在一起；读取一律经过 `fmtTime_()`，Sheet 时区由 `setup()` 固定成学校时区 | 2026-12-14 |
+| 照片的文件操作（建、移、改名、读、丢回收站）用 `DriveApp`，只有查看者权限用 Drive 进阶服务 | 改写上传 / 定稿 / 删除整条流程风险高，只能在真的 Google 上测；以后单独做 | 2026-12-14 |
+| heic2any 从 jsDelivr CDN 按需加载（只在遇到 HEIC 照片时） | iPhone 照片要转换；放进项目约 1 MB，会拖慢每次打开网页 | 2026-12-14 |
+| 会真正删掉行的两处：管理员「永久删除」投诉、移除管理员 | 永久删除见第 4 节；管理员名单不是投诉记录 | 2026-12-14 |
+| 没有 `cacheBump_()` | 只缓存缩图（内容不会变）和文件夹 ID，资料改了不会过期 | 2026-12-14 |
+| 锁用 `LockService.getScriptLock()` | 独立脚本没有绑定的文件，用不了 DocumentLock | 2026-12-14 |
+| CHANGELOG 用全局 30 的格式（`## 版本 — 日期（标题）` + 分类），不是起始包的「---」格式；`push.js` 已改成把「## 未发布」变成新版本 | 两份规范冲突时照全局 30 | 2026-12-14 |
+| 测试用 `node --test`（`tests/*.test.js`），`tests/run_tests.js` 只转呼叫它 | 全局 60 规定 Node 用 `node --test` | 2026-12-14 |
+| `JsPhoto.html` 写死 `#ffffff` | 截图转 JPEG 时画布底色要真的白色，是照片内容不是界面颜色 | 2026-12-14 |
+| 本机预览用端口 15040 | 维护者电脑的 5040 被 Windows 服务占用；只是开发工具，不是交付物 | 2026-12-14 |
+
+## 6. 待确认
+
+- 班级学会改名后，旧记录要不要跟着改名（目前不改，统计会分开算新旧名称）。
+- 网页图示（`setFaviconUrl`）：等维护者提供图标图片后，再加「网页图示」设置和 `assets/` 文件夹。
