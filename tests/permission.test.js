@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const { load, publicFunctions, fakeProps, fakeSession } = require('./load');
 
 const FAKE_APP = { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/test/exec' }) };
-const NOT_API = ['doGet', 'include', 'setup'];   // 不是给 google.script.run 用的（各自另外测）
+const NOT_API = ['doGet', 'setup'];   // 不是给 google.script.run 用的（各自另外测）
 const api = publicFunctions().map((f) => f.name).filter((n) => NOT_API.indexOf(n) < 0);
 
 function env(email) {

@@ -51,7 +51,7 @@ test('appsscript.json：Drive v3 高级服务、执行身份 = 部署者、访�
 });
 
 test('每个给网页调用的函数，一开始就检查权限（ctx_ 或 adminCtx_）', () => {
-  const skip = ['doGet', 'include', 'setup'];
+  const skip = ['doGet', 'setup'];
   publicFunctions().filter((f) => skip.indexOf(f.name) < 0).forEach((f) => {
     const s = read(f.file);
     const start = s.indexOf('function ' + f.name + '(');
