@@ -309,13 +309,13 @@
     App.api('adminAddUnit', $('#u-type').value, name).then(function (l) { setLists(l); $('#u-name').value = ''; loaded.list = false; ui.toast('已新增。'); }).catch(fail);
   });
   $('#u-batch').addEventListener('click', function () {
-    ui.prompt('批量贴上班级学会：一行一个，格式「名称,类型」。类型只能是「班级」或「学会」。\n例：\n高二理A,班级\n华乐团,学会\n已经有的会跳过；停用的会重新启用。',
+    ui.prompt('批量贴上班级学会：一行一个，格式「名称,类型」。类型只能是「班级」或「学会」。\n例：\n高二理A,班级\n华乐团,学会\n已经有的会跳过；停用的会重新启用。\n有一行不对就全部不导入，请改好再贴。',
       { multiline: true, required: true, max: 100000, okText: '导入' }).then(function (text) {
       if (text == null) return;
       App.api('adminBatchUnits', text).then(function (r) {
         setLists(r.lists);
         loaded.list = false;
-        batchReport('班级学会批量导入', ['新增 ' + r.added, '重新启用 ' + r.enabledAgain, '已有（跳过）' + r.skipped], r.errors);
+        batchReport('班级学会批量导入', r.ok ? ['新增 ' + r.added, '重新启用 ' + r.enabledAgain, '已有（跳过）' + r.skipped] : null, r.errors);
       }).catch(fail);
     });
   });
@@ -345,20 +345,21 @@
     }).catch(fail);
   });
   $('#t-batch').addEventListener('click', function () {
-    ui.prompt('批量贴上教师：一行一个，格式「邮箱,姓名」。\n例：\nteacher01@学校网域,测试甲\n已经有的会更新姓名。',
+    ui.prompt('批量贴上教师：一行一个，格式「邮箱,姓名」。\n例：\nteacher01@学校网域,测试甲\n已经有的会更新姓名。\n有一行不对就全部不导入，请改好再贴。',
       { multiline: true, required: true, max: 200000, okText: '导入' }).then(function (text) {
       if (text == null) return;
       App.api('adminBatchTeachers', text).then(function (r) {
         setLists(r.lists);
-        batchReport('教师批量导入', ['新增 ' + r.added, '更新姓名 ' + r.updated, '没变 ' + r.same], r.errors);
+        batchReport('教师批量导入', r.ok ? ['新增 ' + r.added, '更新姓名 ' + r.updated, '没变 ' + r.same] : null, r.errors);
       }).catch(fail);
     });
   });
 
+  /** parts = null 表示整批没有导入（有一行不对就全部不写） */
   function batchReport(title, parts, errors) {
     ui.modal('<h2>' + esc(title) + '<button class="btn small close" type="button" data-close>关闭</button></h2>' +
-      '<div class="notice good">' + esc(parts.join('，')) + '</div>' +
-      (errors.length ? '<div class="notice bad">有 ' + errors.length + ' 行没有导入：</div><table class="grid"><thead><tr><th>行</th><th>内容</th><th>原因</th></tr></thead><tbody>' +
+      (parts ? '<div class="notice good">' + esc(parts.join('，')) + '</div>' : '') +
+      (errors.length ? '<div class="notice bad">全部没有导入：下面 ' + errors.length + ' 行不对，请改好后整批再贴一次。</div><table class="grid"><thead><tr><th>行</th><th>内容</th><th>原因</th></tr></thead><tbody>' +
         errors.map(function (e) { return '<tr><td class="num">' + e.line + '</td><td>' + esc(e.text) + '</td><td>' + esc(e.reason) + '</td></tr>'; }).join('') + '</tbody></table>' : ''));
   }
 

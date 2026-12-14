@@ -183,3 +183,22 @@ test('老师只看到自己的投诉，而且不含内部备注', () => {
   assert.equal(mine.length, 1);
   assert.equal(mine[0].note, undefined);
 });
+
+test('批量贴上：有一行不对就整批不写（全局规范，维护者定 2026-12-14）', () => {
+  const e = env();
+  const u = plain(e.as(BOSS, () => e.get('adminBatchUnits')('测试二乙,班级\n测试学会乙,社团')));
+  assert.equal(u.ok, false);
+  assert.equal(u.errors[0].line, 2);
+  assert.equal(e.sheet('班级学会').objects().length, 2, '一行都不能写进去');
+  const t = plain(e.as(BOSS, () => e.get('adminBatchTeachers')('teacher03@school.test,测试老师丙\na123@school.test,学生')));
+  assert.equal(t.ok, false);
+  assert.ok(!e.sheet('教师').objects().some((x) => x['邮箱'] === 'teacher03@school.test'));
+});
+
+test('批量贴上：全部对才写，已有的跳过 / 更新', () => {
+  const e = env();
+  const u = plain(e.as(BOSS, () => e.get('adminBatchUnits')('测试二乙,班级\n测试一甲,班级')));
+  assert.deepEqual([u.ok, u.added, u.skipped], [true, 1, 1]);
+  const t = plain(e.as(BOSS, () => e.get('adminBatchTeachers')('teacher03@school.test,测试老师丙\n' + T1 + ',测试老师甲改')));
+  assert.deepEqual([t.ok, t.added, t.updated], [true, 1, 1]);
+});

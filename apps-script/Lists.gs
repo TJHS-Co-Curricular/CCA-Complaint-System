@@ -2,6 +2,7 @@
  * Lists.gs — 名单管理（管理员）：班级学会、教师、管理员。
  *  - 班级学会：新增、改名、停用 / 启用、批量贴上（一行「名称,类型」）。停用的不出现在下拉选单，旧记录保留。
  *  - 教师：新增 / 修改、批量贴上（一行「邮箱,姓名」）。被 BLOCKED_EMAIL_REGEX 挡住的账号不能加。
+ *  - 批量贴上：有一行不对就整批不写（全局规范「整批写或整批不写」，维护者定 2026-12-14），回传每行的原因。
  *  - 管理员：新增、移除（不能移除自己、不能移除最后一位）。同时同步照片根文件夹的 Drive 查看者权限。
  */
 
@@ -78,10 +79,11 @@ function adminSetUnitEnabled(type, name, enabled) {
   });
 }
 
-/** 批量贴上班级学会：已经有的跳过（停用的会重新启用）。 */
+/** 批量贴上班级学会：已经有的跳过（停用的会重新启用）。有一行不对就整批不写，回传 { ok:false, errors }。 */
 function adminBatchUnits(text) {
   const c = adminCtx_();
   const p = parseUnitBatch_(text);
+  if (p.errors.length) return { ok: false, errors: p.errors, lists: listsView_(c.email) };
   return withLock_(function () {
     const t = readTable_(SHEETS.UNITS);
     const add = [], skipped = [], enabledAgain = [];
@@ -92,8 +94,8 @@ function adminBatchUnits(text) {
       else skipped.push(it.name);
     });
     appendRows_(t, add);
-    log_(c.email, '名单·班级学会', '', '批量：新增 ' + add.length + '，重新启用 ' + enabledAgain.length + '，已有 ' + skipped.length + '，错误 ' + p.errors.length);
-    return { lists: listsView_(c.email), added: add.length, enabledAgain: enabledAgain.length, skipped: skipped.length, errors: p.errors };
+    log_(c.email, '名单·班级学会', '', '批量：新增 ' + add.length + '，重新启用 ' + enabledAgain.length + '，已有 ' + skipped.length);
+    return { ok: true, lists: listsView_(c.email), added: add.length, enabledAgain: enabledAgain.length, skipped: skipped.length, errors: [] };
   });
 }
 
@@ -121,10 +123,11 @@ function adminSaveTeacher(email, name) {
   });
 }
 
-/** 批量贴上教师：已有的更新姓名。 */
+/** 批量贴上教师：已有的更新姓名。有一行不对就整批不写，回传 { ok:false, errors }。 */
 function adminBatchTeachers(text) {
   const c = adminCtx_();
   const p = parseTeacherBatch_(text, c.settings.BLOCKED_EMAIL_REGEX, defaultBlockedRegex_());
+  if (p.errors.length) return { ok: false, errors: p.errors, lists: listsView_(c.email) };
   return withLock_(function () {
     const t = readTable_(SHEETS.TEACHERS);
     const now = new Date();
@@ -137,8 +140,8 @@ function adminBatchTeachers(text) {
       else same++;
     });
     appendRows_(t, add);
-    log_(c.email, '名单·教师', '', '批量：新增 ' + add.length + '，改姓名 ' + updated + '，没变 ' + same + '，错误 ' + p.errors.length);
-    return { lists: listsView_(c.email), added: add.length, updated: updated, same: same, errors: p.errors };
+    log_(c.email, '名单·教师', '', '批量：新增 ' + add.length + '，改姓名 ' + updated + '，没变 ' + same);
+    return { ok: true, lists: listsView_(c.email), added: add.length, updated: updated, same: same, errors: [] };
   });
 }
 
