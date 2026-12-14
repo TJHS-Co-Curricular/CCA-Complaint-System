@@ -82,3 +82,9 @@ test('储存：写入都在 withLock_ 里，而且 withLock_ 会 SpreadsheetApp.
   const body = db.slice(db.indexOf('function withLock_('), db.indexOf('/* ---------- 时间'));
   assert.match(body, /SpreadsheetApp\.flush\(\)/);
 });
+
+test('文档：README 开头的版本行 = 当前版本', () => {
+  const ver = /var APP_VERSION = '([^']+)'/.exec(read('Config.gs'))[1];
+  const readme = fs.readFileSync(require('path').join(__dirname, '..', 'README.md'), 'utf8');
+  assert.equal((/系统版本：\*\*([^*]+)\*\*/.exec(readme) || [])[1], ver);
+});
