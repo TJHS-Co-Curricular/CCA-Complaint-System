@@ -1,12 +1,12 @@
 'use strict';
-// 测试工具：把 src/*.gs 全部载入同一个 Node vm 环境（和 Apps Script 一样共用全局），可以换上假的 Apps Script 服务。
+// 测试工具：把 apps-script/*.gs 全部载入同一个 Node vm 环境（和 Apps Script 一样共用全局），可以换上假的 Apps Script 服务。
 // 只用合成资料，不连 Google。
 
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const SRC = path.join(__dirname, '..', 'src');
+const SRC = path.join(__dirname, '..', 'apps-script');
 
 function gsFiles() {
   return fs.readdirSync(SRC).filter((f) => f.endsWith('.gs')).sort();
