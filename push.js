@@ -99,9 +99,12 @@ function onlineVersion() {
     fs.copyFileSync(path.join(APP_DIR, '.clasp.json'), path.join(dir, '.clasp.json'));
     const r = spawnSync('clasp pull', { cwd: dir, stdio: 'ignore', shell: true, timeout: 90000 });
     if (r.status !== 0) return null;
-    const f = ['Config.js', 'Config.gs'].map((n) => path.join(dir, n)).find((n) => fs.existsSync(n));
-    const m = f && /var APP_VERSION = '([^']+)';/.exec(fs.readFileSync(f, 'utf8'));
-    return m ? m[1] : null;
+    // 版本号以前放在 Version.gs（const），现在放 Config.gs（var）：线上所有程序文件都找一遍
+    for (const n of fs.readdirSync(dir).filter((x) => /\.(js|gs)$/.test(x))) {
+      const m = /(?:var|const|let) APP_VERSION = '([^']+)';/.exec(fs.readFileSync(path.join(dir, n), 'utf8'));
+      if (m) return m[1];
+    }
+    return null;
   } catch (e) {
     return null;
   } finally {
@@ -172,4 +175,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch((e) => { console.error('✘ ' + e.message); process.exit(1); });
-module.exports = { plan, bump };
+module.exports = { plan, bump, onlineVersion };
