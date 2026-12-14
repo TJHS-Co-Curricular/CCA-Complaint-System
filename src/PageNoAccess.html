@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<!-- PageNoAccess.html — 不能使用时显示的页面：没有权限、被挡的账号、系统未设置等。讯息由 Main.gs 传入（自动转义）。 -->
+<html lang="zh-CN">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <?!= include('Css') ?>
+</head>
+<body>
+  <main class="wrap">
+    <div class="card" style="margin-top:40px;text-align:center">
+      <h1>班级 / 学会投诉记录</h1>
+      <div class="notice warn"><?= message ?></div>
+      <p class="muted">如有疑问，请联络循人中学联课活动处。</p>
+    </div>
+  </main>
+  <footer class="foot">© <?= year ?> 循人中学 · <?= appTitle ?> · v<?= appVersion ?></footer>
+</body>
+</html>

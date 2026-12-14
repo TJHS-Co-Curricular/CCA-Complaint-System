@@ -1,0 +1,92 @@
+<!-- JsPhoto.html — 照片在浏览器端压缩。提供：App.photo.prepare(file)。需要：无（遇到 HEIC 时才从 CDN 加载 heic2any）。
+     原图：长边 1600px、JPEG 品质 0.8；缩图：长边 400px、品质 0.7。 -->
+<script>
+(function (App) {
+  'use strict';
+
+  var FULL_EDGE = 1600, FULL_Q = 0.8;
+  var THUMB_EDGE = 400, THUMB_Q = 0.7;
+  var MAX_INPUT_MB = 40;
+  var HEIC_LIB = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+  var heicPromise = null;
+
+  function isHeic(file) {
+    return /image\/hei[cf]/i.test(file.type || '') || /\.(heic|heif)$/i.test(file.name || '');
+  }
+
+  /** 遇到 HEIC 才加载转换库（只加载一次）。 */
+  function loadHeicLib() {
+    if (window.heic2any) return Promise.resolve(window.heic2any);
+    if (heicPromise) return heicPromise;
+    heicPromise = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = HEIC_LIB;
+      s.onload = function () { window.heic2any ? resolve(window.heic2any) : reject(new Error('转换工具加载失败')); };
+      s.onerror = function () { heicPromise = null; reject(new Error('转换工具加载失败（网络打不开 CDN）')); };
+      document.head.appendChild(s);
+    });
+    return heicPromise;
+  }
+
+  function heicToJpeg(file) {
+    return loadHeicLib().then(function (h) {
+      return h({ blob: file, toType: 'image/jpeg', quality: 0.92 });
+    }).then(function (out) { return Array.isArray(out) ? out[0] : out; });
+  }
+
+  /** 把图片解码成可以画到 canvas 的东西（照片方向按 EXIF 自动转正）。 */
+  function decode(blob) {
+    if (window.createImageBitmap) {
+      return createImageBitmap(blob, { imageOrientation: 'from-image' }).catch(function () { return decodeByImg(blob); });
+    }
+    return decodeByImg(blob);
+  }
+
+  function decodeByImg(blob) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(blob);
+      var img = new Image();
+      img.onload = function () { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('无法读取这张照片')); };
+      img.src = url;
+    });
+  }
+
+  function draw(src, edge, quality) {
+    var w = src.width || src.naturalWidth, h = src.height || src.naturalHeight;
+    var scale = Math.min(1, edge / Math.max(w, h));
+    var cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+    var c = document.createElement('canvas');
+    c.width = cw; c.height = ch;
+    var ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff';            // 透明背景（PNG 截图）转 JPEG 时填白色
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.drawImage(src, 0, 0, cw, ch);
+    return c.toDataURL('image/jpeg', quality);
+  }
+
+  /**
+   * 一张照片 → { full: dataURL, thumb: dataURL, kb }。
+   * HEIC 先转 JPEG；其它格式读不了时，也试一次 HEIC 转换（有些 HEIC 没有正确的文件类型）。
+   */
+  function prepare(file) {
+    if (file.size > MAX_INPUT_MB * 1024 * 1024) return Promise.reject(new Error('照片太大（超过 ' + MAX_INPUT_MB + ' MB）'));
+    if (file.type && !/^image\//i.test(file.type) && !isHeic(file)) return Promise.reject(new Error('这不是图片文件'));
+    var start = isHeic(file) ? heicToJpeg(file).then(decode) : decode(file).catch(function () { return heicToJpeg(file).then(decode); });
+    return start.then(function (src) {
+      var full = draw(src, FULL_EDGE, FULL_Q);
+      var thumb = draw(src, THUMB_EDGE, THUMB_Q);
+      if (src.close) src.close();
+      return { full: full, thumb: thumb, kb: Math.round(full.length * 3 / 4 / 1024) };
+    }).catch(function (e) {
+      var m = e && e.message ? e.message : String(e);
+      if (isHeic(file) || /转换/.test(m)) {
+        throw new Error('这张 HEIC 照片转换失败（' + m + '）。请：改用截图，或在 iPhone「设置 → 相机 → 格式」选「最兼容」后再拍。');
+      }
+      throw new Error('无法读取这张照片（' + m + '），请换一张。');
+    });
+  }
+
+  App.photo = { prepare: prepare, isHeic: isHeic };
+})((window.App = window.App || {}));
+</script>

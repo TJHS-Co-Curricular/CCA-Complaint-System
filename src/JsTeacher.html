@@ -1,0 +1,334 @@
+<!-- JsTeacher.html — 老师页面的逻辑：提交投诉（选单位、压缩照片、逐张上传暂存、定稿）、我的投诉（缩图、撤回）。
+     需要：JsCommon（App.api / App.ui / App.esc）、JsPhoto（App.photo）。 -->
+<script>
+(function (App) {
+  'use strict';
+  var $ = App.$, esc = App.esc, ui = App.ui;
+  var boot = null;            // getTeacherBootstrap() 的结果
+  var photos = [];            // [{ key, file, state:'wait'|'ready'|'error', full, thumb, up:{photoId,thumbId}|null }]
+  var token = App.newToken(); // 这一次提交的上传批次
+  var busy = false;
+  var picked = null;          // { name, type }
+  var keySeq = 0;
+
+  var showTab = App.initTabs(function (name) { if (name === 'mine') loadMine(); });
+  App.initTheme();
+
+  App.api('getTeacherBootstrap').then(function (b) {
+    boot = b;
+    $('#boot-msg').classList.add('hidden');
+    $('#f-email').value = b.email;
+    var nameEl = $('#f-name');
+    nameEl.value = b.name || '';
+    nameEl.maxLength = b.limits.name;
+    if (b.nameKnown) nameEl.readOnly = true;
+    else $('#name-hint').classList.remove('hidden');
+    $('#content-max').textContent = b.limits.content;
+    $('#f-content').maxLength = b.limits.content;
+    $('#photo-rule').textContent = b.minPhotos === b.maxPhotos ? '（' + b.minPhotos + ' 张）' : '（' + b.minPhotos + ' 到 ' + b.maxPhotos + ' 张）';
+    $('#withdraw-rule').textContent = b.withdrawDays > 0 ? '提交后 ' + b.withdrawDays + ' 天内可以撤回。' : '目前设置为提交后不能撤回。';
+    if (b.isAdmin) $('#admin-link').classList.remove('hidden');
+    if (b.open) $('#form').classList.remove('hidden');
+    else $('#closed').classList.remove('hidden');
+    showTab(location.hash === '#mine' ? 'mine' : 'submit');
+    renderPhotos();
+  }).catch(function (e) {
+    var m = $('#boot-msg');
+    m.className = 'notice bad';
+    m.textContent = e.message + '\n如果一直这样，请把这段文字截图发给联课活动处。';
+  });
+
+  /* ---------- 对象类型、对象名称 ---------- */
+
+  App.$all('#f-type input').forEach(function (r) {
+    r.addEventListener('change', function () {
+      App.$all('#f-type label').forEach(function (l) { l.classList.toggle('on', l.querySelector('input').checked); });
+      picked = null;
+      $('#f-search').value = '';
+      $('#f-search').disabled = false;
+      $('#f-target').disabled = false;
+      renderTargets();
+    });
+  });
+  $('#f-search').addEventListener('input', renderTargets);
+  $('#f-target').addEventListener('change', function () {
+    var o = $('#f-target').selectedOptions[0];
+    picked = o ? { name: o.value, type: currentType() } : null;
+    $('#target-picked').textContent = picked ? picked.name : '（未选）';
+  });
+
+  function currentType() {
+    var r = document.querySelector('#f-type input:checked');
+    return r ? r.value : '';
+  }
+
+  function renderTargets() {
+    var type = currentType();
+    var q = $('#f-search').value.replace(/\s+/g, '').toLowerCase();
+    var list = (boot ? boot.units : []).filter(function (u) {
+      return u.type === type && (!q || u.name.replace(/\s+/g, '').toLowerCase().indexOf(q) >= 0);
+    });
+    var sel = $('#f-target');
+    sel.innerHTML = list.length ? list.map(function (u) {
+      return '<option value="' + esc(u.name) + '"' + (picked && picked.name === u.name ? ' selected' : '') + '>' + esc(u.name) + '</option>';
+    }).join('') : '<option disabled>（没有符合的' + esc(type) + '）</option>';
+    if (list.length === 1 && !picked) { sel.selectedIndex = 0; sel.dispatchEvent(new Event('change')); }
+    if (!picked) $('#target-picked').textContent = '（未选）';
+  }
+
+  $('#f-content').addEventListener('input', function () {
+    $('#content-count').textContent = $('#f-content').value.length;
+  });
+
+  /* ---------- 照片 ---------- */
+
+  $('#f-photo').addEventListener('change', function (e) {
+    var files = Array.prototype.slice.call(e.target.files || []);
+    e.target.value = '';
+    if (!boot || busy) return;
+    var room = boot.maxPhotos - photos.length;
+    if (files.length > room) ui.toast('最多 ' + boot.maxPhotos + ' 张，只加入前 ' + Math.max(room, 0) + ' 张。', true);
+    files.slice(0, Math.max(room, 0)).forEach(function (f) {
+      var p = { key: ++keySeq, file: f, state: 'wait', full: null, thumb: null, up: null };
+      photos.push(p);
+      App.photo.prepare(f).then(function (r) {
+        p.full = r.full; p.thumb = r.thumb; p.state = 'ready';
+        renderPhotos();
+      }).catch(function (err) {
+        photos = photos.filter(function (x) { return x !== p; });
+        ui.toast(err.message, true);
+        renderPhotos();
+      });
+    });
+    renderPhotos();
+  });
+
+  function renderPhotos() {
+    var box = $('#photo-list');
+    box.innerHTML = photos.map(function (p, i) {
+      if (p.state === 'wait') return '<div class="ph wait">处理中…</div>';
+      return '<div class="ph"><img src="' + p.thumb + '" alt="照片 ' + (i + 1) + '" data-i="' + i + '">' +
+        (busy ? '' : '<button type="button" class="x" data-del="' + p.key + '" aria-label="删除">✕</button>') +
+        (p.up ? '<div class="st">已上传</div>' : '') + '</div>';
+    }).join('');
+    App.$all('[data-del]', box).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var k = Number(b.getAttribute('data-del'));
+        photos = photos.filter(function (p) { return p.key !== k; });
+        renderPhotos();
+      });
+    });
+    App.$all('img[data-i]', box).forEach(function (img) {
+      img.addEventListener('click', function () { previewLocal(Number(img.getAttribute('data-i'))); });
+    });
+    var full = boot && photos.length >= boot.maxPhotos;
+    $('#photo-add').classList.toggle('hidden', !!full || busy);
+  }
+
+  /** 提交前预览（本机的压缩结果，不经后端）。 */
+  function previewLocal(i) {
+    var p = photos[i];
+    if (!p || !p.full) return;
+    var m = ui.modal('<h2>照片 ' + (i + 1) + '<button class="btn small close" data-close type="button">关闭</button></h2>' +
+      '<img src="' + p.full + '" alt="" style="width:100%;border-radius:8px">');
+    return m;
+  }
+
+  /* ---------- 提交：逐张上传暂存 → 定稿 ---------- */
+
+  function setBusy(b) {
+    busy = b;
+    var btn = $('#submit-btn');
+    btn.disabled = b;
+    App.$all('#form input, #form textarea, #form select').forEach(function (el) {
+      if (el.id === 'f-email') return;
+      if (b) { el.dataset.wasDisabled = el.disabled ? '1' : ''; el.disabled = true; }
+      else el.disabled = el.dataset.wasDisabled === '1';
+    });
+    renderPhotos();
+  }
+
+  function progress(done, total, text) {
+    $('#upload-box').classList.remove('hidden');
+    $('#upload-bar').style.transform = 'scaleX(' + (total ? done / total : 0) + ')';
+    $('#upload-text').textContent = text;
+  }
+
+  function showErr(msg) {
+    var e = $('#form-err');
+    if (!msg) { e.classList.add('hidden'); return; }
+    e.textContent = msg;
+    e.classList.remove('hidden');
+    e.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
+  $('#form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    if (busy || !boot) return;
+    showErr('');
+    var name = $('#f-name').value.trim();
+    var content = $('#f-content').value.trim();
+    var errs = [];
+    if (!name) errs.push('请填写你的姓名。');
+    if (!currentType()) errs.push('请选择对象类型（班级或学会）。');
+    else if (!picked) errs.push('请在列表里点选对象名称。');
+    if (!content) errs.push('请填写投诉事项。');
+    if (photos.some(function (p) { return p.state === 'wait'; })) errs.push('照片还在处理中，请等一下。');
+    if (photos.length < boot.minPhotos) errs.push('至少要选 ' + boot.minPhotos + ' 张照片。');
+    if (photos.length > boot.maxPhotos) errs.push('最多只能 ' + boot.maxPhotos + ' 张照片。');
+    if (errs.length) { showErr(errs.join('\n')); return; }
+
+    setBusy(true);
+    var total = photos.length;
+    var list = photos.slice();
+    var i = 0;
+    function next() {
+      if (i >= total) return finalize();
+      var p = list[i];
+      if (p.up) { i++; return next(); }   // 重试时已经上传好的跳过
+      progress(i, total + 1, '上传中 ' + (i + 1) + '/' + total + '…');
+      return App.api('uploadTempPhoto', { token: token, seq: i + 1, photo: p.full, thumb: p.thumb }).then(function (r) {
+        p.up = { photoId: r.photoId, thumbId: r.thumbId };
+        i++;
+        renderPhotos();
+        return next();
+      });
+    }
+    function finalize() {
+      progress(total, total + 1, '照片已全部上传，正在保存记录…');
+      return App.api('submitComplaint', {
+        token: token, targetType: picked.type, targetName: picked.name, content: content, name: name,
+        photos: list.map(function (p) { return p.up; })
+      });
+    }
+    next().then(function (r) {
+      progress(1, 1, '完成');
+      $('#form').classList.add('hidden');
+      $('#done-id').textContent = r.id;
+      $('#done').classList.remove('hidden');
+      setBusy(false);
+      window.scrollTo(0, 0);
+    }).catch(function (e) {
+      var restart = /重新上传|批次编号/.test(e.message);
+      if (restart) {
+        // 暂存照片已失效（例如超过一天被清理）：换一个新批次，重试时全部重传
+        token = App.newToken();
+        photos.forEach(function (p) { p.up = null; });
+      }
+      setBusy(false);
+      $('#submit-btn').textContent = '重试提交';
+      showErr('提交没有成功：' + e.message + (restart ? '\n按「重试提交」会重新上传全部照片。' : '\n已经上传的照片不用重传，直接按「重试提交」。'));
+    });
+  });
+
+  function resetForm() {
+    photos = [];
+    token = App.newToken();
+    picked = null;
+    $('#f-content').value = '';
+    $('#content-count').textContent = '0';
+    $('#f-search').value = '';
+    App.$all('#f-type input').forEach(function (r) { r.checked = false; });
+    App.$all('#f-type label').forEach(function (l) { l.classList.remove('on'); });
+    $('#f-search').disabled = true;
+    $('#f-target').disabled = true;
+    $('#f-target').innerHTML = '';
+    $('#target-picked').textContent = '（未选）';
+    $('#upload-box').classList.add('hidden');
+    $('#submit-btn').textContent = '提交';
+    showErr('');
+    if (boot && !boot.nameKnown) {
+      // 这次自填的姓名已经存进教师名单，下次自动带出
+      boot.nameKnown = true;
+      boot.name = $('#f-name').value.trim();
+      $('#f-name').readOnly = true;
+      $('#name-hint').classList.add('hidden');
+    }
+    renderPhotos();
+  }
+
+  $('#again-btn').addEventListener('click', function () {
+    resetForm();
+    $('#done').classList.add('hidden');
+    $('#form').classList.remove('hidden');
+  });
+  $('#to-mine-btn').addEventListener('click', function () {
+    resetForm();
+    $('#done').classList.add('hidden');
+    $('#form').classList.remove('hidden');
+    showTab('mine');
+  });
+
+  /* ---------- 我的投诉 ---------- */
+
+  var mine = [];
+  var thumbs = {};
+
+  function loadMine() {
+    $('#mine-list').innerHTML = '<p class="muted">正在加载…</p>';
+    App.api('listMyComplaints').then(function (rows) {
+      mine = rows;
+      renderMine();
+      loadThumbs(rows.map(function (r) { return r.id; }).filter(function (id) { return !thumbs[id]; }));
+    }).catch(function (e) {
+      $('#mine-list').innerHTML = '<div class="notice bad">' + esc(e.message) + '</div>';
+    });
+  }
+
+  /** 缩图每次最多取 10 则，取到一批就显示一批。 */
+  function loadThumbs(ids) {
+    if (!ids.length) return;
+    App.api('getThumbs', ids.slice(0, 10)).then(function (map) {
+      Object.keys(map).forEach(function (k) { thumbs[k] = map[k]; });
+      renderMine();
+      loadThumbs(ids.slice(10));
+    }).catch(function () { /* 缩图失败不影响列表 */ });
+  }
+
+  function renderMine() {
+    if (!mine.length) { $('#mine-list').innerHTML = '<p class="muted">你还没有提交过投诉。</p>'; return; }
+    $('#mine-list').innerHTML = mine.map(function (r) {
+      var th = thumbs[r.id];
+      var thumbHtml = th ? th.map(function (t, i) {
+        return '<div class="ph">' + (t.src ? '<img src="' + t.src + '" alt="" data-id="' + esc(r.id) + '" data-k="' + i + '">' : '') + '</div>';
+      }).join('') : '<span class="muted">（' + r.photoCount + ' 张照片，加载中）</span>';
+      return '<div class="item"><div class="head"><span class="id mono">' + esc(r.id) + '</span>' +
+        '<span class="badge s-' + esc(r.status) + '">' + esc(r.status) + '</span>' +
+        '<span class="muted">' + esc(r.time) + '</span></div>' +
+        '<div><b>' + esc(r.type) + '：' + esc(r.target) + '</b></div>' +
+        '<div class="pre">' + esc(r.content) + '</div>' +
+        '<div class="thumbs">' + thumbHtml + '</div>' +
+        (r.canWithdraw ? '<div class="actions"><button class="btn small danger" type="button" data-wd="' + esc(r.id) + '">撤回</button>' +
+          '<span class="hint">可以撤回到 ' + esc(r.withdrawDeadline) + '</span></div>' : '') +
+        '</div>';
+    }).join('');
+    App.$all('#mine-list img[data-id]').forEach(function (img) {
+      img.addEventListener('click', function () {
+        var id = img.getAttribute('data-id');
+        var items = (thumbs[id] || []).map(function (t) { return { id: id, seq: t.seq, thumb: t.src }; });
+        App.lightbox(items, Number(img.getAttribute('data-k')), {});
+      });
+    });
+    App.$all('#mine-list [data-wd]').forEach(function (b) {
+      b.addEventListener('click', function () { withdraw(b.getAttribute('data-wd'), b); });
+    });
+  }
+
+  function withdraw(id, btn) {
+    ui.confirm('确定要撤回 ' + id + ' 吗？\n撤回后不能恢复（记录和照片仍会存档）。', '撤回', true).then(function (ok) {
+      if (!ok) return;
+      btn.disabled = true;
+      App.api('withdrawComplaint', id).then(function (r) {
+        mine = mine.map(function (x) { return x.id === id ? r : x; });
+        renderMine();
+        ui.toast(id + ' 已撤回。');
+      }).catch(function (e) {
+        btn.disabled = false;
+        ui.toast(e.message, true);
+      });
+    });
+  }
+
+  $('#mine-refresh').addEventListener('click', loadMine);
+})((window.App = window.App || {}));
+</script>

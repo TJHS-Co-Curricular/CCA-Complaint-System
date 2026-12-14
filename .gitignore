@@ -1,0 +1,30 @@
+# ---------- 个人资料（绝对不要上传） ----------
+Result/
+data/
+output/
+logs/
+cache/
+
+# ---------- clasp ----------
+# .clasp.json 含本校的 scriptId，只提交 .clasp.json.example
+.clasp.json
+.clasprc.json
+
+# ---------- Node ----------
+node_modules/
+
+# ---------- Office / 系统暂存文件 ----------
+~$*
+*.tmp
+*.log
+*.bak
+*.csv
+Thumbs.db
+desktop.ini
+Desktop.ini
+.DS_Store
+
+# ---------- 编辑器 ----------
+.vscode/
+.idea/
+*.swp

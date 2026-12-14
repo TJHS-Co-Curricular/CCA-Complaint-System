@@ -1,0 +1,466 @@
+<!-- JsAdmin.html — 管理页面的逻辑：投诉总览（筛选、详情、备注、作废/恢复、导出）、统计、名单管理、系统设置、操作日志。
+     需要：JsCommon（App.api / App.ui / App.esc / App.lightbox）。后端每个函数都会再检查一次管理员权限。 -->
+<script>
+(function (App) {
+  'use strict';
+  var $ = App.$, $all = App.$all, esc = App.esc, ui = App.ui;
+  var loaded = {};
+
+  App.initTheme();
+  var showTab = App.initTabs(function (name) {
+    if (name === 'list' && !loaded.list) loadList();
+    if (name === 'stats' && !loaded.stats) { loaded.stats = true; initStats(); }
+    if (name === 'lists' && !loaded.lists) loadLists();
+    if (name === 'settings') loadSettings();
+    if (name === 'logs' && !loaded.logs) loadLogs();
+  });
+
+  function fail(e) { ui.toast(e.message, true); }
+  function today() {
+    var d = new Date();
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+
+  /* ======================= 投诉总览 ======================= */
+
+  var all = [], units = [], shown = [];
+
+  function loadList() {
+    loaded.list = true;
+    $('#q-count').textContent = '正在加载…';
+    return App.api('adminListComplaints').then(function (r) {
+      all = r.rows;
+      units = r.units;
+      fillTargets();
+      renderList();
+    }).catch(function (e) { $('#q-count').innerHTML = '<div class="notice bad">' + esc(e.message) + '</div>'; });
+  }
+
+  /** 对象下拉：名单里的单位（含停用）+ 记录里出现过、但名单已改名的旧名称。 */
+  function fillTargets() {
+    var type = $('#q-type').value, cur = $('#q-target').value;
+    var seen = {}, opts = [];
+    units.forEach(function (u) {
+      if (type && u.type !== type) return;
+      var k = u.type + '|' + u.name;
+      if (seen[k]) return;
+      seen[k] = true;
+      opts.push({ v: k, t: (type ? '' : u.type + '：') + u.name + (u.enabled ? '' : '（停用）') });
+    });
+    all.forEach(function (r) {
+      if (type && r.type !== type) return;
+      var k = r.type + '|' + r.target;
+      if (seen[k]) return;
+      seen[k] = true;
+      opts.push({ v: k, t: (type ? '' : r.type + '：') + r.target + '（不在名单）' });
+    });
+    opts.sort(function (a, b) { return a.t.localeCompare(b.t, 'zh'); });
+    $('#q-target').innerHTML = '<option value="">全部</option>' + opts.map(function (o) {
+      return '<option value="' + esc(o.v) + '"' + (o.v === cur ? ' selected' : '') + '>' + esc(o.t) + '</option>';
+    }).join('');
+  }
+
+  function norm(s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); }
+
+  function filterRows() {
+    var q = {
+      type: $('#q-type').value, target: $('#q-target').value, status: $('#q-status').value,
+      from: $('#q-from').value, to: $('#q-to').value, who: norm($('#q-who').value), kw: norm($('#q-kw').value)
+    };
+    return all.filter(function (r) {
+      if (q.type && r.type !== q.type) return false;
+      if (q.target && r.type + '|' + r.target !== q.target) return false;
+      if (q.status && r.status !== q.status) return false;
+      if (q.from && r.date < q.from) return false;
+      if (q.to && r.date > q.to) return false;
+      if (q.who && norm(r.email).indexOf(q.who) < 0 && norm(r.name).indexOf(q.who) < 0) return false;
+      if (q.kw && norm(r.content).indexOf(q.kw) < 0 && norm(r.id).indexOf(q.kw) < 0) return false;
+      return true;
+    });
+  }
+
+  function renderList() {
+    shown = filterRows();
+    $('#q-count').textContent = '共 ' + all.length + ' 条，符合筛选 ' + shown.length + ' 条（有效 ' +
+      shown.filter(function (r) { return r.status === '有效'; }).length + '）';
+    $('#list-table tbody').innerHTML = shown.length ? shown.map(function (r) {
+      return '<tr class="click" data-id="' + esc(r.id) + '">' +
+        '<td data-label="编号" class="mono">' + esc(r.id) + '</td>' +
+        '<td data-label="提交时间" class="mono">' + esc(r.time) + '</td>' +
+        '<td data-label="类型">' + esc(r.type) + '</td>' +
+        '<td data-label="对象">' + esc(r.target) + '</td>' +
+        '<td data-label="投诉者" title="' + esc(r.email) + '">' + esc(r.name) + '</td>' +
+        '<td data-label="状态"><span class="badge s-' + esc(r.status) + '">' + esc(r.status) + '</span></td>' +
+        '<td data-label="照片" class="num">' + r.photoCount + '</td>' +
+        '<td data-label="投诉事项"><div class="clip">' + esc(r.content) + '</div></td></tr>';
+    }).join('') : '<tr><td colspan="8" class="muted">没有符合的记录。</td></tr>';
+    $all('#list-table tr[data-id]').forEach(function (tr) {
+      tr.addEventListener('click', function () { openDetail(tr.getAttribute('data-id')); });
+    });
+  }
+
+  ['#q-target', '#q-status', '#q-from', '#q-to'].forEach(function (s) { $(s).addEventListener('change', renderList); });
+  ['#q-who', '#q-kw'].forEach(function (s) { $(s).addEventListener('input', renderList); });
+  $('#q-type').addEventListener('change', function () { fillTargets(); renderList(); });
+  $('#q-clear').addEventListener('click', function () {
+    ['#q-type', '#q-status', '#q-from', '#q-to', '#q-who', '#q-kw'].forEach(function (s) { $(s).value = ''; });
+    fillTargets();
+    $('#q-target').value = '';
+    renderList();
+  });
+  $('#q-reload').addEventListener('click', loadList);
+
+  /** 导出 CSV：把目前筛选出来的编号送给后端，后端产生 CSV（含照片链接、防公式注入）。 */
+  $('#q-export').addEventListener('click', function () {
+    if (!shown.length) { ui.toast('没有可以导出的记录。', true); return; }
+    var btn = $('#q-export');
+    btn.disabled = true;
+    btn.textContent = '导出中…';
+    App.api('adminExportCsv', shown.map(function (r) { return r.id; })).then(function (r) {
+      var blob = new Blob([r.csv], { type: 'text/csv;charset=utf-8' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = r.filename;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+      ui.toast('已导出 ' + r.count + ' 条：' + r.filename);
+    }).catch(fail).then(function () { btn.disabled = false; btn.textContent = '导出 CSV'; });
+  });
+
+  /* ---------- 详情 ---------- */
+
+  function replaceRow(r) {
+    all = all.map(function (x) { return x.id === r.id ? r : x; });
+    renderList();
+  }
+
+  function openDetail(id) {
+    var r = all.filter(function (x) { return x.id === id; })[0];
+    if (!r) return;
+    var m = ui.modal(
+      '<h2><span class="mono">' + esc(r.id) + '</span> <span class="badge s-' + esc(r.status) + '">' + esc(r.status) + '</span>' +
+      '<button class="btn small close" type="button" data-close>关闭</button></h2>' +
+      '<dl class="kv">' +
+      '<dt>对象</dt><dd>' + esc(r.type) + '：' + esc(r.target) + '</dd>' +
+      '<dt>提交时间</dt><dd>' + esc(r.time) + '</dd>' +
+      '<dt>投诉者</dt><dd>' + esc(r.name) + '（' + esc(r.email) + '）</dd>' +
+      (r.withdrawnAt ? '<dt>撤回时间</dt><dd>' + esc(r.withdrawnAt) + '</dd>' : '') +
+      (r.voidReason ? '<dt>作废原因</dt><dd class="pre">' + esc(r.voidReason) + '</dd>' : '') +
+      '<dt>最后修改</dt><dd>' + esc(r.modifiedBy) + '　' + esc(r.modifiedAt) + '</dd>' +
+      '</dl>' +
+      '<div class="label">投诉事项</div><div class="pre card" style="margin-top:0">' + esc(r.content) + '</div>' +
+      '<div class="label">证据照片（' + r.photoCount + ' 张）' +
+      (r.folderUrl ? '　<a href="' + esc(r.folderUrl) + '" target="_blank" rel="noopener">打开证据文件夹</a>' : '') + '</div>' +
+      '<div class="photos" data-photos><div class="ph wait">加载中…</div></div>' +
+      '<div class="field"><label class="label" for="d-note">内部备注（老师看不到）</label>' +
+      '<textarea id="d-note" maxlength="1000">' + esc(r.note) + '</textarea></div>' +
+      '<div class="actions"><button class="btn primary" type="button" data-note>保存备注</button>' +
+      (r.status === '有效' ? '<button class="btn danger" type="button" data-void>作废</button>' : '') +
+      (r.status === '已作废' ? '<button class="btn" type="button" data-restore>恢复为有效</button>' : '') +
+      '</div>');
+
+    App.api('getThumbs', [id]).then(function (map) {
+      var list = map[id] || [];
+      var box = $('[data-photos]', m.el);
+      box.innerHTML = list.length ? list.map(function (t, i) {
+        return '<div class="ph">' + (t.src ? '<img src="' + t.src + '" alt="照片 ' + t.seq + '" data-k="' + i + '">' : '<div class="st">读不到缩图</div>') + '</div>';
+      }).join('') : '<span class="muted">没有照片</span>';
+      $all('img[data-k]', box).forEach(function (img) {
+        img.addEventListener('click', function () {
+          var items = list.map(function (t) { return { id: id, seq: t.seq, thumb: t.src, caption: id + ' · ' + r.target }; });
+          App.lightbox(items, Number(img.getAttribute('data-k')), { showLinks: true, folderUrl: r.folderUrl });
+        });
+      });
+    }).catch(function (e) { $('[data-photos]', m.el).innerHTML = '<div class="notice bad">' + esc(e.message) + '</div>'; });
+
+    $('[data-note]', m.el).addEventListener('click', function (ev) {
+      ev.target.disabled = true;
+      App.api('adminSetNote', id, $('#d-note', m.el).value).then(function (nr) {
+        replaceRow(nr); ui.toast('备注已保存。');
+      }).catch(fail).then(function () { ev.target.disabled = false; });
+    });
+    var v = $('[data-void]', m.el);
+    if (v) v.addEventListener('click', function () {
+      ui.prompt('作废 ' + id + '\n请填写作废原因（会写进操作日志）：', { multiline: true, required: true, max: 500, okText: '作废', danger: true }).then(function (why) {
+        if (why == null) return;
+        App.api('adminVoid', id, why).then(function (nr) { replaceRow(nr); m.close(); openDetail(id); ui.toast(id + ' 已作废。'); }).catch(fail);
+      });
+    });
+    var rs = $('[data-restore]', m.el);
+    if (rs) rs.addEventListener('click', function () {
+      ui.confirm('把 ' + id + ' 恢复为「有效」？', '恢复').then(function (ok) {
+        if (!ok) return;
+        App.api('adminRestore', id).then(function (nr) { replaceRow(nr); m.close(); openDetail(id); ui.toast(id + ' 已恢复。'); }).catch(fail);
+      });
+    });
+  }
+
+  /* ======================= 统计 ======================= */
+
+  function initStats() {
+    $('#s-from').value = new Date().getFullYear() + '-01-01';
+    $('#s-to').value = today();
+    runStats();
+  }
+
+  var lastStats = null;
+  function runStats() {
+    $('#s-summary').textContent = '正在统计…';
+    var f = { from: $('#s-from').value, to: $('#s-to').value, type: $('#s-type').value, includeZero: $('#s-zero').checked };
+    App.api('adminStats', f).then(function (r) {
+      lastStats = r;
+      $('#s-summary').textContent = (r.from || '最早') + ' 到 ' + (r.to || '最新') + '：有效投诉共 ' + r.total + ' 次，' +
+        r.rows.filter(function (x) { return x.count > 0; }).length + ' 个单位。';
+      $('#stats-table tbody').innerHTML = r.rows.length ? r.rows.map(function (x, i) {
+        return '<tr class="click" data-i="' + i + '"><td data-label="类型">' + esc(x.type) + '</td>' +
+          '<td data-label="对象">' + esc(x.name) + (x.enabled ? '' : ' <span class="muted">（停用）</span>') + '</td>' +
+          '<td data-label="次数" class="num mono">' + x.count + '</td></tr>';
+      }).join('') : '<tr><td colspan="3" class="muted">这段期间没有有效的投诉。</td></tr>';
+      $all('#stats-table tr[data-i]').forEach(function (tr) {
+        tr.addEventListener('click', function () { jumpToList(lastStats.rows[Number(tr.getAttribute('data-i'))], lastStats); });
+      });
+    }).catch(function (e) { $('#s-summary').innerHTML = '<div class="notice bad">' + esc(e.message) + '</div>'; });
+  }
+  $('#s-go').addEventListener('click', runStats);
+
+  /** 从统计跳到总览：自动筛选该单位、同一个日期范围、状态有效。 */
+  function jumpToList(row, st) {
+    var go = function () {
+      $('#q-type').value = row.type;
+      fillTargets();
+      $('#q-target').value = row.type + '|' + row.name;
+      $('#q-status').value = '有效';
+      $('#q-from').value = st.from || '';
+      $('#q-to').value = st.to || '';
+      $('#q-who').value = '';
+      $('#q-kw').value = '';
+      renderList();
+    };
+    showTab('list');
+    if (loaded.list && all.length) go();
+    else (loaded.listPromise || loadList()).then(go);
+  }
+
+  /* ======================= 名单管理 ======================= */
+
+  var lists = null;
+
+  function loadLists() {
+    loaded.lists = true;
+    return App.api('adminGetLists').then(setLists).catch(fail);
+  }
+
+  function setLists(l) {
+    lists = l;
+    renderUnits(); renderTeachers(); renderAdmins();
+  }
+
+  function renderUnits() {
+    if (!lists) return;
+    var q = norm($('#u-filter').value);
+    var rows = lists.units.filter(function (u) { return !q || norm(u.name).indexOf(q) >= 0 || norm(u.type) === q; });
+    $('#units-table tbody').innerHTML = rows.length ? rows.map(function (u) {
+      var k = esc(u.type) + '" data-name="' + esc(u.name);
+      return '<tr><td data-label="类型">' + esc(u.type) + '</td><td data-label="名称">' + esc(u.name) + '</td>' +
+        '<td data-label="状态">' + (u.enabled ? '<span class="badge s-有效">启用</span>' : '<span class="badge s-已撤回">停用</span>') + '</td>' +
+        '<td><button class="btn small" type="button" data-ren data-type="' + k + '">改名</button> ' +
+        '<button class="btn small" type="button" data-tog="' + (u.enabled ? '0' : '1') + '" data-type="' + k + '">' + (u.enabled ? '停用' : '启用') + '</button></td></tr>';
+    }).join('') : '<tr><td colspan="4" class="muted">名单是空的。请新增或批量贴上。</td></tr>';
+    $all('#units-table [data-ren]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var type = b.getAttribute('data-type'), name = b.getAttribute('data-name');
+        ui.prompt('把' + type + '「' + name + '」改名为：\n（旧记录保留原名称）', { value: name, required: true, max: 50, okText: '改名' }).then(function (nn) {
+          if (nn == null || nn === name) return;
+          App.api('adminRenameUnit', type, name, nn).then(function (l) { setLists(l); loaded.list = false; ui.toast('已改名。'); }).catch(fail);
+        });
+      });
+    });
+    $all('#units-table [data-tog]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        b.disabled = true;
+        App.api('adminSetUnitEnabled', b.getAttribute('data-type'), b.getAttribute('data-name'), b.getAttribute('data-tog') === '1')
+          .then(function (l) { setLists(l); loaded.list = false; }).catch(function (e) { b.disabled = false; fail(e); });
+      });
+    });
+  }
+  $('#u-filter').addEventListener('input', renderUnits);
+  $('#u-add').addEventListener('click', function () {
+    var name = $('#u-name').value.trim();
+    if (!name) { ui.toast('请填写名称。', true); return; }
+    App.api('adminAddUnit', $('#u-type').value, name).then(function (l) { setLists(l); $('#u-name').value = ''; loaded.list = false; ui.toast('已新增。'); }).catch(fail);
+  });
+  $('#u-batch').addEventListener('click', function () {
+    ui.prompt('批量贴上班级学会：一行一个，格式「名称,类型」。类型只能是「班级」或「学会」。\n例：\n高二理A,班级\n华乐团,学会\n已经有的会跳过；停用的会重新启用。',
+      { multiline: true, required: true, max: 100000, okText: '导入' }).then(function (text) {
+      if (text == null) return;
+      App.api('adminBatchUnits', text).then(function (r) {
+        setLists(r.lists);
+        loaded.list = false;
+        batchReport('班级学会批量导入', ['新增 ' + r.added, '重新启用 ' + r.enabledAgain, '已有（跳过）' + r.skipped], r.errors);
+      }).catch(fail);
+    });
+  });
+
+  function renderTeachers() {
+    if (!lists) return;
+    var q = norm($('#t-filter').value);
+    var rows = lists.teachers.filter(function (t) { return !q || norm(t.email).indexOf(q) >= 0 || norm(t.name).indexOf(q) >= 0; });
+    $('#teachers-table tbody').innerHTML = rows.length ? rows.slice(0, 500).map(function (t) {
+      return '<tr><td data-label="邮箱">' + esc(t.email) + '</td><td data-label="姓名">' + esc(t.name) + '</td>' +
+        '<td data-label="来源">' + esc(t.source) + '</td><td data-label="加入" class="mono">' + esc(t.added) + '</td>' +
+        '<td><button class="btn small" type="button" data-edit="' + esc(t.email) + '" data-name="' + esc(t.name) + '">修改</button></td></tr>';
+    }).join('') + (rows.length > 500 ? '<tr><td colspan="5" class="muted">只显示前 500 位，请用搜索。</td></tr>' : '')
+      : '<tr><td colspan="5" class="muted">没有教师资料。</td></tr>';
+    $all('#teachers-table [data-edit]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        $('#t-email').value = b.getAttribute('data-edit');
+        $('#t-name').value = b.getAttribute('data-name');
+        $('#t-name').focus();
+      });
+    });
+  }
+  $('#t-filter').addEventListener('input', renderTeachers);
+  $('#t-save').addEventListener('click', function () {
+    App.api('adminSaveTeacher', $('#t-email').value, $('#t-name').value).then(function (l) {
+      setLists(l); $('#t-email').value = ''; $('#t-name').value = ''; ui.toast('已保存。');
+    }).catch(fail);
+  });
+  $('#t-batch').addEventListener('click', function () {
+    ui.prompt('批量贴上教师：一行一个，格式「邮箱,姓名」。\n例：\nteacher01@学校网域,测试甲\n已经有的会更新姓名。',
+      { multiline: true, required: true, max: 200000, okText: '导入' }).then(function (text) {
+      if (text == null) return;
+      App.api('adminBatchTeachers', text).then(function (r) {
+        setLists(r.lists);
+        batchReport('教师批量导入', ['新增 ' + r.added, '更新姓名 ' + r.updated, '没变 ' + r.same], r.errors);
+      }).catch(fail);
+    });
+  });
+
+  function batchReport(title, parts, errors) {
+    ui.modal('<h2>' + esc(title) + '<button class="btn small close" type="button" data-close>关闭</button></h2>' +
+      '<div class="notice good">' + esc(parts.join('，')) + '</div>' +
+      (errors.length ? '<div class="notice bad">有 ' + errors.length + ' 行没有导入：</div><table class="grid"><thead><tr><th>行</th><th>内容</th><th>原因</th></tr></thead><tbody>' +
+        errors.map(function (e) { return '<tr><td class="num">' + e.line + '</td><td>' + esc(e.text) + '</td><td>' + esc(e.reason) + '</td></tr>'; }).join('') + '</tbody></table>' : ''));
+  }
+
+  function renderAdmins() {
+    $('#admins-table tbody').innerHTML = lists.admins.map(function (a) {
+      return '<tr><td data-label="邮箱">' + esc(a.email) + (a.isMe ? ' <span class="muted">（你）</span>' : '') + '</td>' +
+        '<td data-label="姓名">' + esc(a.name) + '</td><td data-label="加入" class="mono">' + esc(a.added) + '</td>' +
+        '<td>' + (a.isMe || lists.admins.length <= 1 ? '<span class="muted">不能移除</span>' :
+          '<button class="btn small danger" type="button" data-rm="' + esc(a.email) + '">移除</button>') + '</td></tr>';
+    }).join('');
+    $('#bootstrap-note').textContent = lists.bootstrap ? 'BOOTSTRAP_ADMIN（Script Properties）：' + lists.bootstrap + '，不论名单都算管理员。' : '';
+    $all('#admins-table [data-rm]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var email = b.getAttribute('data-rm');
+        ui.confirm('移除管理员 ' + email + '？\n同时会移除他在照片根文件夹的查看者权限。', '移除', true).then(function (ok) {
+          if (!ok) return;
+          App.api('adminRemoveAdmin', email).then(function (r) { setLists(r.lists); ui.toast('已移除。Drive：' + r.drive.note, !r.drive.ok); }).catch(fail);
+        });
+      });
+    });
+  }
+  $('#a-add').addEventListener('click', function () {
+    App.api('adminAddAdmin', $('#a-email').value, $('#a-name').value).then(function (r) {
+      setLists(r.lists); $('#a-email').value = ''; $('#a-name').value = '';
+      ui.toast('已新增管理员。Drive：' + r.drive.note, !r.drive.ok);
+    }).catch(fail);
+  });
+
+  /* ======================= 系统设置 ======================= */
+
+  function loadSettings() {
+    $('#set-form').innerHTML = '<p class="muted">正在加载…</p>';
+    $('#set-result').innerHTML = '';
+    App.api('adminGetSettings').then(function (s) {
+      $('#set-warn').innerHTML = s.warnings.length ? '<div class="notice warn">' + esc('设置有问题（已暂时用默认值）：\n' + s.warnings.join('\n')) + '</div>' : '';
+      var root = s.root;
+      $('#set-root').innerHTML = root.ok
+        ? '<div class="notice info">目前的照片根文件夹：<a href="' + esc(root.url) + '" target="_blank" rel="noopener">' + esc(root.name) + '</a>' +
+          (s.sheet.ok ? '\n目前的数据库：<a href="' + esc(s.sheet.url) + '" target="_blank" rel="noopener">' + esc(s.sheet.name) + '</a>' : '') + '</div>' +
+          (root.warning ? '<div class="notice bad">' + esc(root.warning) + '</div>' : '')
+        : '<div class="notice bad">照片根文件夹有问题：' + esc(root.reason) + '</div>';
+      $('#set-form').innerHTML = s.defs.map(function (d) {
+        var v = s.values[d.key];
+        var input = d.type === 'bool'
+          ? '<select id="set-' + d.key + '"><option value="yes"' + (v === 'yes' ? ' selected' : '') + '>yes（开放）</option><option value="no"' + (v === 'no' ? ' selected' : '') + '>no（关闭）</option></select>'
+          : '<input type="' + (d.type === 'int' ? 'number' : 'text') + '" id="set-' + d.key + '" value="' + esc(v) + '"' +
+            (d.type === 'int' ? ' min="' + d.min + '" max="' + d.max + '"' : '') + '>';
+        return '<div class="field"><label for="set-' + d.key + '">' + esc(d.label) + ' <span class="muted mono">' + esc(d.key) + '</span></label>' + input +
+          (d.key === 'BLOCKED_EMAIL_REGEX' ? '<div class="hint">符合的账号只会看到「本系统仅供教师使用」。默认 <span class="mono">^a\\d+@</span>（a 加数字开头的学生账号）。留空 = 不挡任何人。</div>' : '') +
+          (d.key === 'ROOT_FOLDER_ID' ? '<div class="hint">保存前会检查：文件夹存在、部署者有编辑权限。换了文件夹会把所有管理员加成新文件夹的查看者。</div>' : '') +
+          '</div>';
+      }).join('');
+      var t = s.temp || {};
+      $('#temp-status').textContent = t.error ? '无法读取暂存文件夹：' + t.error
+        : '暂存文件夹里有 ' + t.total + ' 个文件，其中超过 24 小时的 ' + t.expired + ' 个' + (t.unknown ? '，无法识别（不会自动处理）的 ' + t.unknown + ' 个' : '') + '。';
+      $('#set-form').dataset.keys = s.defs.map(function (d) { return d.key; }).join(',');
+    }).catch(function (e) { $('#set-form').innerHTML = '<div class="notice bad">' + esc(e.message) + '</div>'; });
+  }
+
+  $('#set-save').addEventListener('click', function () {
+    var keys = ($('#set-form').dataset.keys || '').split(',').filter(Boolean);
+    if (!keys.length) return;
+    var input = {};
+    keys.forEach(function (k) { input[k] = $('#set-' + k).value; });
+    var btn = $('#set-save');
+    btn.disabled = true;
+    App.api('adminSaveSettings', input).then(function (r) {
+      $('#set-result').innerHTML = (r.changed.length ? '<div class="notice good">已保存：' + esc(r.changed.join('、')) + '</div>' : '<div class="notice info">没有改动。</div>') +
+        (r.warnings.length ? '<div class="notice warn">' + esc(r.warnings.join('\n')) + '</div>' : '');
+      if (r.changed.length) setTimeout(loadSettings, 1500);
+    }).catch(function (e) {
+      $('#set-result').innerHTML = '<div class="notice bad">' + esc(e.message) + '</div>';
+    }).then(function () { btn.disabled = false; });
+  });
+
+  $('#temp-clean').addEventListener('click', function () {
+    ui.confirm('把超过 24 小时的暂存照片放进 Drive 回收站？\n（未过期的和无法识别的不会动）', '清理').then(function (ok) {
+      if (!ok) return;
+      App.api('cleanupTempUploads').then(function (r) {
+        ui.toast('放进回收站 ' + r.trashed + ' 个，未过期 ' + r.kept + ' 个，无法识别 ' + r.unknown + ' 个。');
+        loadSettings();
+      }).catch(fail);
+    });
+  });
+
+  /* ======================= 操作日志 ======================= */
+
+  var logs = [];
+  function loadLogs() {
+    loaded.logs = true;
+    $('#l-count').textContent = '正在加载…';
+    App.api('adminListLogs').then(function (r) {
+      logs = r;
+      var actions = {};
+      r.forEach(function (x) { actions[x.action] = true; });
+      var cur = $('#l-action').value;
+      $('#l-action').innerHTML = '<option value="">全部</option>' + Object.keys(actions).sort(function (a, b) { return a.localeCompare(b, 'zh'); })
+        .map(function (a) { return '<option' + (a === cur ? ' selected' : '') + '>' + esc(a) + '</option>'; }).join('');
+      renderLogs();
+    }).catch(function (e) { $('#l-count').innerHTML = '<div class="notice bad">' + esc(e.message) + '</div>'; });
+  }
+  function renderLogs() {
+    var act = $('#l-action').value, kw = norm($('#l-kw').value);
+    var rows = logs.filter(function (x) {
+      if (act && x.action !== act) return false;
+      if (kw && norm(x.who + x.id + x.detail).indexOf(kw) < 0) return false;
+      return true;
+    });
+    $('#l-count').textContent = '最近 ' + logs.length + ' 条，符合 ' + rows.length + ' 条（新到旧）';
+    $('#logs-table tbody').innerHTML = rows.slice(0, 1000).map(function (x) {
+      return '<tr><td data-label="时间" class="mono">' + esc(x.time) + '</td><td data-label="操作者">' + esc(x.who) + '</td>' +
+        '<td data-label="动作">' + esc(x.action) + '</td><td data-label="编号" class="mono">' + esc(x.id) + '</td>' +
+        '<td data-label="详情" class="pre">' + esc(x.detail) + '</td></tr>';
+    }).join('') || '<tr><td colspan="5" class="muted">没有记录。</td></tr>';
+  }
+  $('#l-action').addEventListener('change', renderLogs);
+  $('#l-kw').addEventListener('input', renderLogs);
+  $('#l-reload').addEventListener('click', loadLogs);
+
+  // 一打开先显示投诉总览
+  loaded.listPromise = loadList();
+})((window.App = window.App || {}));
+</script>

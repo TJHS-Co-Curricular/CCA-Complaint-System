@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<!-- PageTeacher.html — 老师页面（默认页面）：提交投诉、我的投诉。逻辑在 JsTeacher.html。 -->
+<html lang="zh-CN">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <?!= include('Css') ?>
+</head>
+<body>
+  <header class="topbar noprint">
+    <div class="wrap">
+      <div class="title">班级 / 学会投诉记录<small>循人中学联课活动处</small></div>
+      <a class="btn small hidden" id="admin-link" href="?page=admin">管理页面</a>
+      <button class="theme-btn" type="button">主题：自动</button>
+      <nav class="tabs">
+        <button class="tab on" data-tab="submit" type="button">提交投诉</button>
+        <button class="tab" data-tab="mine" type="button">我的投诉</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div id="boot-msg" class="notice info">正在加载…</div>
+
+    <!-- 提交投诉 -->
+    <section id="tab-submit" class="hidden">
+      <div id="closed" class="notice warn hidden">目前暂停提交投诉（例如假期）。如有急事请直接联络联课活动处。</div>
+
+      <form id="form" class="card hidden" autocomplete="off" novalidate>
+        <div class="row">
+          <div class="field">
+            <label for="f-name">投诉者姓名 <span class="req">*</span></label>
+            <input type="text" id="f-name">
+            <div class="hint hidden" id="name-hint">系统里还没有你的姓名，请填写。下次会自动带出。</div>
+          </div>
+          <div class="field">
+            <label for="f-email">邮箱</label>
+            <input type="email" id="f-email" readonly>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label">对象类型 <span class="req">*</span></span>
+          <div class="seg" id="f-type">
+            <label><input type="radio" name="type" value="班级">班级</label>
+            <label><input type="radio" name="type" value="学会">学会</label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="f-search">对象名称 <span class="req">*</span></label>
+          <input type="search" id="f-search" placeholder="先选类型，再输入文字搜索" disabled>
+          <select id="f-target" size="6" disabled></select>
+          <div class="hint" id="target-hint">已选：<b id="target-picked">（未选）</b></div>
+        </div>
+
+        <div class="field">
+          <label for="f-content">投诉事项 <span class="req">*</span></label>
+          <textarea id="f-content" placeholder="请写明发生了什么、时间、地点"></textarea>
+          <div class="hint"><span id="content-count">0</span> / <span id="content-max">2000</span> 字</div>
+        </div>
+
+        <div class="field">
+          <span class="label">证据照片 <span class="req">*</span> <span class="muted" id="photo-rule"></span></span>
+          <div class="photos" id="photo-list"></div>
+          <label class="btn" id="photo-add">
+            ＋ 拍照或从相册选择
+            <input type="file" id="f-photo" accept="image/*" multiple class="vh">
+          </label>
+          <div class="hint">照片会先在手机上压缩再上传。可以按照片右上角的 ✕ 删除后重选。</div>
+        </div>
+
+        <div id="upload-box" class="hidden">
+          <div class="progress"><div id="upload-bar"></div></div>
+          <div id="upload-text" class="muted"></div>
+        </div>
+        <div id="form-err" class="notice bad hidden"></div>
+        <button type="submit" class="btn primary block" id="submit-btn">提交</button>
+      </form>
+
+      <div id="done" class="card success hidden">
+        <div>投诉已提交，编号：</div>
+        <div class="big" id="done-id"></div>
+        <div class="muted">联课活动处会存档，不会通知被投诉的单位。</div>
+        <div class="actions" style="justify-content:center">
+          <button class="btn primary" id="again-btn" type="button">再提交一则</button>
+          <button class="btn" id="to-mine-btn" type="button">查看我的投诉</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 我的投诉 -->
+    <section id="tab-mine" class="hidden">
+      <div class="card">
+        <div class="row" style="align-items:center">
+          <h2 style="margin:0">我的投诉</h2>
+          <button class="btn small shrink" id="mine-refresh" type="button">重新整理</button>
+        </div>
+        <p class="hint" id="withdraw-rule"></p>
+        <div id="mine-list"><p class="muted">正在加载…</p></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">© <?= year ?> 循人中学 · <?= appTitle ?> · v<?= appVersion ?></footer>
+
+  <?!= include('JsCommon') ?>
+  <?!= include('JsPhoto') ?>
+  <?!= include('JsTeacher') ?>
+</body>
+</html>

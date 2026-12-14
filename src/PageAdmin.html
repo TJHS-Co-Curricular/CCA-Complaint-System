@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<!-- PageAdmin.html — 管理页面（?page=admin）：投诉总览、统计、名单管理、系统设置、操作日志。逻辑在 JsAdmin.html。 -->
+<html lang="zh-CN">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <?!= include('Css') ?>
+</head>
+<body>
+  <header class="topbar noprint">
+    <div class="wrap wide">
+      <div class="title">投诉记录 · 管理<small>循人中学联课活动处</small></div>
+      <a class="btn small" href="?">老师页面</a>
+      <button class="theme-btn" type="button">主题：自动</button>
+      <nav class="tabs">
+        <button class="tab on" data-tab="list" type="button">投诉总览</button>
+        <button class="tab" data-tab="stats" type="button">统计</button>
+        <button class="tab" data-tab="lists" type="button">名单管理</button>
+        <button class="tab" data-tab="settings" type="button">系统设置</button>
+        <button class="tab" data-tab="logs" type="button">操作日志</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap wide">
+    <!-- 投诉总览 -->
+    <section id="tab-list">
+      <div class="card noprint">
+        <div class="row">
+          <div><label class="label" for="q-type">对象类型</label>
+            <select id="q-type"><option value="">全部</option><option>班级</option><option>学会</option></select></div>
+          <div><label class="label" for="q-target">对象</label><select id="q-target"><option value="">全部</option></select></div>
+          <div><label class="label" for="q-status">状态</label>
+            <select id="q-status"><option value="">全部</option><option>有效</option><option>已撤回</option><option>已作废</option></select></div>
+          <div><label class="label" for="q-from">从</label><input type="date" id="q-from"></div>
+          <div><label class="label" for="q-to">到</label><input type="date" id="q-to"></div>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <div><label class="label" for="q-who">投诉者（邮箱或姓名）</label><input type="search" id="q-who"></div>
+          <div><label class="label" for="q-kw">关键字（投诉事项 / 编号）</label><input type="search" id="q-kw"></div>
+          <div class="shrink"><button class="btn" id="q-clear" type="button">清除筛选</button></div>
+          <div class="shrink"><button class="btn" id="q-reload" type="button">重新整理</button></div>
+          <div class="shrink"><button class="btn primary" id="q-export" type="button">导出 CSV</button></div>
+        </div>
+      </div>
+      <div class="muted" id="q-count">正在加载…</div>
+      <div class="table-wrap">
+        <table class="grid" id="list-table">
+          <thead><tr><th>编号</th><th>提交时间</th><th>类型</th><th>对象</th><th>投诉者</th><th>状态</th><th class="num">照片</th><th>投诉事项</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 统计 -->
+    <section id="tab-stats" class="hidden">
+      <div class="card noprint">
+        <p class="hint" style="margin-top:0">按对象数投诉次数，只算「有效」的记录。日期按提交日期，含头含尾。点一个单位会跳到投诉总览并自动筛选。</p>
+        <div class="row">
+          <div><label class="label" for="s-from">从</label><input type="date" id="s-from"></div>
+          <div><label class="label" for="s-to">到</label><input type="date" id="s-to"></div>
+          <div><label class="label" for="s-type">对象类型</label>
+            <select id="s-type"><option value="">全部</option><option>班级</option><option>学会</option></select></div>
+          <div class="shrink"><label><input type="checkbox" id="s-zero"> 也列出 0 次的单位</label></div>
+          <div class="shrink"><button class="btn primary" id="s-go" type="button">统计</button></div>
+        </div>
+      </div>
+      <div class="muted" id="s-summary"></div>
+      <table class="grid" id="stats-table">
+        <thead><tr><th>类型</th><th>对象</th><th class="num">有效投诉次数</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <!-- 名单管理 -->
+    <section id="tab-lists" class="hidden">
+      <div class="card">
+        <h2>班级学会</h2>
+        <p class="hint">停用的不会出现在老师的下拉选单，旧记录保留。改名只改名单，旧记录保留当时的名称。</p>
+        <div class="row">
+          <div class="shrink"><select id="u-type"><option>班级</option><option>学会</option></select></div>
+          <div><input type="text" id="u-name" placeholder="名称，例：高二理A" maxlength="50"></div>
+          <div class="shrink"><button class="btn primary" id="u-add" type="button">新增</button></div>
+          <div class="shrink"><button class="btn" id="u-batch" type="button">批量贴上</button></div>
+        </div>
+        <div class="row" style="margin-top:8px"><div><input type="search" id="u-filter" placeholder="搜索名单"></div></div>
+        <table class="grid" id="units-table" style="margin-top:8px">
+          <thead><tr><th>类型</th><th>名称</th><th>状态</th><th>操作</th></tr></thead><tbody></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2>教师</h2>
+        <p class="hint">用来自动带出投诉者姓名。老师自己填的姓名也会出现在这里（来源 = 自填）。被 BLOCKED_EMAIL_REGEX 挡住的账号不能加。</p>
+        <div class="row">
+          <div><input type="email" id="t-email" placeholder="邮箱"></div>
+          <div><input type="text" id="t-name" placeholder="姓名" maxlength="50"></div>
+          <div class="shrink"><button class="btn primary" id="t-save" type="button">新增 / 修改</button></div>
+          <div class="shrink"><button class="btn" id="t-batch" type="button">批量贴上</button></div>
+        </div>
+        <div class="row" style="margin-top:8px"><div><input type="search" id="t-filter" placeholder="搜索邮箱或姓名"></div></div>
+        <table class="grid" id="teachers-table" style="margin-top:8px">
+          <thead><tr><th>邮箱</th><th>姓名</th><th>来源</th><th>加入</th><th>操作</th></tr></thead><tbody></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2>管理员</h2>
+        <p class="hint">新增时自动加成照片根文件夹的「查看者」，移除时一并移除（不发通知信）。不能移除自己，也不能移除最后一位。</p>
+        <div class="row">
+          <div><input type="email" id="a-email" placeholder="邮箱"></div>
+          <div><input type="text" id="a-name" placeholder="姓名" maxlength="50"></div>
+          <div class="shrink"><button class="btn primary" id="a-add" type="button">新增管理员</button></div>
+        </div>
+        <table class="grid" id="admins-table" style="margin-top:8px">
+          <thead><tr><th>邮箱</th><th>姓名</th><th>加入</th><th>操作</th></tr></thead><tbody></tbody>
+        </table>
+        <p class="hint" id="bootstrap-note"></p>
+      </div>
+    </section>
+
+    <!-- 系统设置 -->
+    <section id="tab-settings" class="hidden">
+      <div class="card">
+        <h2>系统设置</h2>
+        <div id="set-warn"></div>
+        <div id="set-root"></div>
+        <form id="set-form" novalidate></form>
+        <div class="actions"><button class="btn primary" id="set-save" type="button">保存设置</button></div>
+        <div id="set-result"></div>
+      </div>
+      <div class="card">
+        <h2>暂存照片</h2>
+        <p class="hint">老师上传了但没有完成提交的照片会留在「_系统/暂存」。每天凌晨 3 点自动把超过 24 小时的放进 Drive 回收站。</p>
+        <div id="temp-status" class="muted"></div>
+        <div class="actions"><button class="btn" id="temp-clean" type="button">立即清理</button></div>
+      </div>
+    </section>
+
+    <!-- 操作日志 -->
+    <section id="tab-logs" class="hidden">
+      <div class="card noprint">
+        <div class="row">
+          <div><label class="label" for="l-action">动作</label><select id="l-action"><option value="">全部</option></select></div>
+          <div><label class="label" for="l-kw">关键字（操作者 / 编号 / 详情）</label><input type="search" id="l-kw"></div>
+          <div class="shrink"><button class="btn" id="l-reload" type="button">重新整理</button></div>
+        </div>
+      </div>
+      <div class="muted" id="l-count"></div>
+      <table class="grid" id="logs-table">
+        <thead><tr><th>时间</th><th>操作者</th><th>动作</th><th>编号</th><th>详情</th></tr></thead><tbody></tbody>
+      </table>
+    </section>
+  </main>
+
+  <footer class="foot">© <?= year ?> 循人中学 · <?= appTitle ?> · v<?= appVersion ?></footer>
+
+  <?!= include('JsCommon') ?>
+  <?!= include('JsAdmin') ?>
+</body>
+</html>
