@@ -1,7 +1,16 @@
 /**
- * Config.gs — 系统设置：存在 Script Properties。
+ * Config.gs — 版本号、程序名；系统设置（存在 Script Properties）。
  * 读取（缺的、写错的用默认值）、管理员在「系统设置」页修改（先验证再保存）、验证根文件夹和 Sheet。
+ *
+ * 版本号只有这一个来源（全局规范 30-version-changelog.md）：网页页脚、日志都读这里，不准别处写死。
+ * 不要手改版本号：用 node push.js 发布，它会改 APP_VERSION / APP_DATE、CHANGELOG、README。
  */
+
+var APP_VERSION = '1.2.0';
+var APP_DATE = '2026-12-14';
+/** 中文程序名：网页标题、页脚用 */
+var APP_TITLE = '循人中学联课活动处 · 班级/学会投诉记录系统';
+var APP_SHORT = '投诉记录系统';
 
 let settingsMemo_ = null;
 

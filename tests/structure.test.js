@@ -10,10 +10,10 @@ const { gsFiles, read, publicFunctions, SRC } = require('./load');
 const ROOT = path.join(__dirname, '..');
 const allSrc = fs.readdirSync(SRC).filter((f) => /\.(gs|html)$/.test(f));
 
-test('版本号只有一个来源（Version.gs），CHANGELOG 第一条 = 当前版本', () => {
-  const m = /const APP_VERSION = '(\d+\.\d+\.\d+)';/.exec(read('Version.gs'));
-  assert.ok(m, 'Version.gs 要有 APP_VERSION');
-  allSrc.filter((f) => f !== 'Version.gs').forEach((f) => {
+test('版本号只有一个来源（Config.gs），CHANGELOG 第一条 = 当前版本', () => {
+  const m = /var APP_VERSION = '(\d+\.\d+\.\d+)';/.exec(read('Config.gs'));
+  assert.ok(m, 'Config.gs 要有 APP_VERSION');
+  allSrc.filter((f) => f !== 'Config.gs').forEach((f) => {
     assert.ok(!/APP_VERSION\s*=/.test(read(f)), f + ' 不能另外定义版本号');
     assert.ok(!/v\d+\.\d+\.\d+/.test(read(f)), f + ' 不能写死版本号');
   });

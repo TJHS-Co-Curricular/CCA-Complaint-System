@@ -1,7 +1,7 @@
 # 更新记录
 
 版本号格式：`主.次.修订`（修 bug → 修订 +1；新功能 → 次版本 +1；不兼容 → 主版本 +1）。
-唯一来源：`src/Version.gs` 的 `APP_VERSION`。只在 Admin「系统设置」改设置不用改版本号。
+唯一来源：`apps-script/Config.gs` 的 `APP_VERSION`。只在 Admin「系统设置」改设置不用改版本号。
 
 ## 未发布
 
