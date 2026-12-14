@@ -34,19 +34,15 @@ clasp login
 
 （用联课处公用账号登录。第一次还要到 https://script.google.com/home/usersettings 打开「Google Apps Script API」。）
 
-建立 Apps Script 项目（在项目文件夹里执行）：
+程序都在 `apps-script` 文件夹（clasp 只上传这个文件夹）。
+
+- **已经有 Apps Script 项目**：把 `apps-script\.clasp.json.example` 复制成 `apps-script\.clasp.json`，把 `scriptId` 换成项目的 ID（Apps Script 编辑器 →「项目设置」→「脚本 ID」），`rootDir` 保持空白 `""`。
+- **全新的项目**：在 `apps-script` 文件夹里执行 `clasp create --type standalone --title "投诉记录系统"`，确认产生的 `apps-script\.clasp.json` 里 `rootDir` 是空白 `""`（不是完整路径）。
+
+推送（在项目文件夹执行；会先跑测试，再加版本号、push、核对线上版本）：
 
 ```powershell
-clasp create --type standalone --title "投诉记录系统" --rootDir src
-```
-
-这会产生 `.clasp.json`。如果已经有项目，复制 `.clasp.json.example` 改名为 `.clasp.json`，把 `scriptId` 换成项目的 ID（Apps Script 编辑器 →「项目设置」→「脚本 ID」）。
-注意：`clasp create` 可能把 `.clasp.json` 的 `rootDir` 写成完整路径，确认它是 `src` 即可。
-
-推送：
-
-```powershell
-clasp push
+node push.js "第一次上传"
 ```
 
 ### 3. 填 Script Properties，执行 `setup()`
@@ -67,8 +63,9 @@ clasp push
 
 3. 回到「编辑器」，打开 `Setup.gs`，上方函数选 `setup`，按「执行」。
    第一次会要求授权（Sheet、Drive、邮箱、触发器），用公用账号同意。
-4. 看「执行记录」，应该显示：建立 6 个工作表、补上默认设置、加入第一位管理员、安装每天清理的触发器。
+4. 看「执行记录」，应该显示：建立 6 个工作表、补上默认设置、加入第一位管理员、安装每天清理的触发器、锁住工作表。
    `setup()` 可以重复执行，不会弄坏已有资料（只补缺的）。
+   **工作表锁住后，只有公用账号能直接改 Sheet**，其他人（包括管理员）一律从网页改。
 
 ### 4. 部署网页应用
 
@@ -80,10 +77,13 @@ clasp push
 
 ### 5. 之后更新版本
 
-1. 改代码 → `clasp push`。
-2. 编辑器「部署」→「管理部署」→ 选原本的部署 → 铅笔图标 →「版本」选「新版本」→「部署」。
-   **网址不变**，老师不用换链接。
-3. 改了 `appsscript.json` 的权限范围时，要在编辑器执行一次任何函数（例如 `setup`）重新授权。
+1. 改代码 → 先把这次的改动写进 `CHANGELOG.md` 的「## 未发布」。
+2. 在项目文件夹执行 `node push.js "一句话标题"`（小版本 +1；`--minor` 中版本；`--major` 大版本；`--dry` 只看会改什么）。
+   它会先跑测试，没过就不 push；push 后会核对线上版本，没上去会把版本号改回来。
+3. 编辑器「部署」→「管理部署」→ 选原本的部署 → 铅笔图标 →「版本」选「新版本」→「部署」。
+   **每个部署都要；永远「编辑」旧部署，不要新建**（网址会变）。**网址不变**，老师不用换链接。
+4. **不要用 `clasp deploy`**（会把部署的访问设定改掉），也不要直接 `clasp push`。
+5. 改了 `appsscript.json` 的权限范围时，用 `node push.js --manifest "…"`，之后在编辑器执行一次 `setup` 重新授权。
 
 ---
 
@@ -141,8 +141,18 @@ clasp push
 
 ## 四、开发
 
+跑测试（全部通过才可以 push）：
+
 ```powershell
-node --test tests/
+node tests/run_tests.js
 ```
+
+用假资料在本机看网页（不连 Google，关掉就消失）：
+
+```powershell
+node tests/preview.js
+```
+
+打开 http://127.0.0.1:15040/ 是老师页，加 `?page=admin` 是管理页。
 
 测试只用合成资料。手动测试清单见 [docs/test-checklist.md](docs/test-checklist.md)。
