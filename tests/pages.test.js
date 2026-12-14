@@ -23,3 +23,9 @@ test('外观：页脚「© 年份 循人中学 · 程序名 · v版本号」；�
   ['PageTeacher.html', 'PageAdmin.html'].forEach((p) => assert.match(render(p), /id="themeBtn"[^>]*>🌓 自动</, p));
 });
 
+test('老师页：提交时显示详细进度（每张照片一行、保存记录一行、百分比、已用秒数）', () => {
+  const h = render('PageTeacher.html');
+  ['upload-steps', 'upload-pct', 'upload-text', 'upload-time', 'upload-bar'].forEach((id) => assert.match(h, new RegExp('id="' + id + '"'), id));
+  assert.match(h, /function startProgress\(/);
+  assert.match(h, /保存记录（发编号、照片移到正式文件夹）/);
+});

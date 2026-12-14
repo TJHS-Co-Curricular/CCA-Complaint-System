@@ -2,6 +2,7 @@
 // preview.js —— 用假资料在本机浏览器看网页（不连 Google）：node tests/preview.js
 //   老师页：http://127.0.0.1:15040/          （身份：teacher01@school.test）
 //   管理页：http://127.0.0.1:15040/?page=admin （身份：boss@school.test）
+//   模拟慢网络：网址加 ?delay=2000（每个后端请求慢 2 秒），看提交的进度；加 &fail=submitComplaint 模拟某一步失败
 // 后端是真的 apps-script/*.gs，Sheet / Drive 是 tests/fake-google.js 的假服务，资料全是合成的，关掉就消失。
 // 只开放本机（127.0.0.1）。
 
@@ -78,13 +79,18 @@ http.createServer((req, res) => {
       const admin = url.searchParams.get('page') === 'admin';
       const user = url.searchParams.get('as') || (admin ? BOSS : T1);
       let out;
+      const delay = Math.min(Number(url.searchParams.get('delay')) || 0, 20000);
+      const fail = url.searchParams.get('fail');
       try {
         const { fn, args } = JSON.parse(body);
         if (!/^[A-Za-z]+$/.test(fn)) throw new Error('不接受的函数名');   // 和 Apps Script 一样：_ 结尾的叫不到
+        if (fail && fn === fail) throw new Error('（预览模拟）' + fn + ' 失败');
         out = { result: JSON.parse(JSON.stringify(as(user, () => get(fn)(...args)) ?? null)) };
       } catch (e) { out = { error: e.message }; }
-      res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(JSON.stringify(out));
+      setTimeout(() => {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify(out));
+      }, delay);
     });
     return;
   }

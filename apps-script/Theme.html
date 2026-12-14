@@ -173,6 +173,16 @@ dl.kv dd { margin: 0; word-break: break-word; }
 
 .progress { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin: 8px 0; }
 .progress > div { height: 100%; width: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform var(--dur) var(--ease); }
+.progress-head { display: flex; justify-content: space-between; gap: 8px; font-size: .9rem; margin-top: 8px; }
+/* 提交的分段进度：每一步一行（等待 / 进行中 / 完成 / 失败） */
+.steps { list-style: none; margin: 4px 0 0; padding: 0; font-size: .85rem; }
+.steps li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; color: var(--muted); }
+.steps li .ic { flex: 0 0 1.2em; text-align: center; }
+.steps li .tx { flex: 1 1 auto; }
+.steps li .sz { flex: 0 0 auto; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.steps li.run { color: var(--accent-ink); font-weight: 700; }
+.steps li.ok { color: var(--good); }
+.steps li.bad { color: var(--bad); font-weight: 700; }
 .success { text-align: center; padding: 24px 8px; }
 .success .big { font-size: 1.6rem; font-weight: 700; color: var(--good); margin: 8px 0; font-family: var(--mono); }
 

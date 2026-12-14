@@ -141,10 +141,72 @@
     renderPhotos();
   }
 
-  function progress(done, total, text) {
+  /* ---------- 提交的详细进度 ----------
+     每一步一行：第 1~N 行 = 每张照片上传到暂存，最后一行 = 保存记录（发编号、照片移到正式文件夹）。
+     进度条按「已上传的字节数」走（照片占 90%，保存记录占 10%），不是假的动画。
+     google.script.run 没有单个请求的上传进度，所以一张照片传完才前进一格。 */
+
+  var steps = [];        // [{ text, size, state:'wait'|'run'|'ok'|'bad', note }]
+  var startedAt = 0, timer = null;
+
+  function photoBytes(p) {
+    var s = String(p.full || '');
+    return Math.round((s.length - s.indexOf(',') - 1) * 3 / 4);
+  }
+
+  function fmtSize(bytes) {
+    return bytes >= 1048576 ? (bytes / 1048576).toFixed(2) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+  }
+
+  function startProgress(list) {
+    steps = list.map(function (p, i) {
+      return { text: '上传第 ' + (i + 1) + ' 张照片', size: photoBytes(p), state: p.up ? 'ok' : 'wait', note: p.up ? '上次已上传' : '' };
+    });
+    steps.push({ text: '保存记录（发编号、照片移到正式文件夹）', size: 0, state: 'wait', note: '' });
+    startedAt = Date.now();
+    clearInterval(timer);
+    timer = setInterval(renderTime, 1000);
     $('#upload-box').classList.remove('hidden');
-    $('#upload-bar').style.transform = 'scaleX(' + (total ? done / total : 0) + ')';
-    $('#upload-text').textContent = text;
+    renderProgress();
+  }
+
+  function setStep(i, state, note) {
+    steps[i].state = state;
+    if (note !== undefined) steps[i].note = note;
+    renderProgress();
+  }
+
+  function stopProgress() {
+    clearInterval(timer);
+    timer = null;
+    renderTime();
+  }
+
+  function renderTime() {
+    var sec = Math.round((Date.now() - startedAt) / 1000);
+    $('#upload-time').textContent = '已用 ' + sec + ' 秒' + (timer ? '（网络慢时一张照片可能要十几秒，请不要关闭网页）' : '');
+  }
+
+  function renderProgress() {
+    var ICON = { wait: '○', run: '⏳', ok: '✔', bad: '✘' };
+    var photoSteps = steps.slice(0, -1);
+    var last = steps[steps.length - 1];
+    var all = photoSteps.reduce(function (s, x) { return s + x.size; }, 0) || 1;
+    var done = photoSteps.reduce(function (s, x) { return s + (x.state === 'ok' ? x.size : 0); }, 0);
+    var pct = Math.round(done / all * 90) + (last.state === 'ok' ? 10 : 0);
+    var nDone = steps.filter(function (x) { return x.state === 'ok'; }).length;
+    var running = steps.filter(function (x) { return x.state === 'run'; })[0];
+    var failed = steps.filter(function (x) { return x.state === 'bad'; })[0];
+    $('#upload-bar').style.transform = 'scaleX(' + pct / 100 + ')';
+    $('#upload-pct').textContent = pct + '%';
+    $('#upload-text').textContent = failed ? '在「' + failed.text + '」这一步失败' :
+      nDone === steps.length ? '全部完成' :
+      '第 ' + (nDone + 1) + ' 步，共 ' + steps.length + ' 步' + (running ? '：' + running.text + '…' : '');
+    $('#upload-steps').innerHTML = steps.map(function (x) {
+      return '<li class="' + x.state + '"><span class="ic" aria-hidden="true">' + ICON[x.state] + '</span>' +
+        '<span class="tx">' + esc(x.text) + (x.note ? '（' + esc(x.note) + '）' : '') + '</span>' +
+        (x.size ? '<span class="sz">' + fmtSize(x.size) + '</span>' : '') + '</li>';
+    }).join('');
   }
 
   function showErr(msg) {
@@ -175,33 +237,42 @@
     var total = photos.length;
     var list = photos.slice();
     var i = 0;
+    var cur = -1;          // 正在进行的是第几步（失败时标红这一步）
+    startProgress(list);
     function next() {
       if (i >= total) return finalize();
       var p = list[i];
       if (p.up) { i++; return next(); }   // 重试时已经上传好的跳过
-      progress(i, total + 1, '上传中 ' + (i + 1) + '/' + total + '…');
+      cur = i;
+      var t0 = Date.now();
+      setStep(i, 'run', '上传中');
       return App.api('uploadTempPhoto', { token: token, seq: i + 1, photo: p.full, thumb: p.thumb }).then(function (r) {
         p.up = { photoId: r.photoId, thumbId: r.thumbId };
+        setStep(i, 'ok', '用了 ' + Math.max(1, Math.round((Date.now() - t0) / 1000)) + ' 秒');
         i++;
         renderPhotos();
         return next();
       });
     }
     function finalize() {
-      progress(total, total + 1, '照片已全部上传，正在保存记录…');
+      cur = total;
+      setStep(total, 'run', '');
       return App.api('submitComplaint', {
         token: token, targetType: picked.type, targetName: picked.name, content: content, name: name,
         photos: list.map(function (p) { return p.up; })
       });
     }
     next().then(function (r) {
-      progress(1, 1, '完成');
+      setStep(total, 'ok', '编号 ' + r.id);
+      stopProgress();
       $('#form').classList.add('hidden');
       $('#done-id').textContent = r.id;
       $('#done').classList.remove('hidden');
       setBusy(false);
       window.scrollTo(0, 0);
     }).catch(function (e) {
+      if (cur >= 0) setStep(cur, 'bad', '失败');
+      stopProgress();
       var restart = /重新上传|批次编号/.test(e.message);
       if (restart) {
         // 暂存照片已失效（例如超过一天被清理）：换一个新批次，重试时全部重传

@@ -68,9 +68,11 @@
           <div class="hint">照片会先在手机上压缩再上传。可以按照片右上角的 ✕ 删除后重选。</div>
         </div>
 
-        <div id="upload-box" class="hidden">
+        <div id="upload-box" class="hidden" aria-live="polite">
+          <div class="progress-head"><span id="upload-text"></span><span id="upload-pct" class="mono"></span></div>
           <div class="progress"><div id="upload-bar"></div></div>
-          <div id="upload-text" class="muted"></div>
+          <ol id="upload-steps" class="steps"></ol>
+          <div id="upload-time" class="hint"></div>
         </div>
         <div id="form-err" class="notice bad hidden"></div>
         <button type="submit" class="btn primary block" id="submit-btn">提交</button>
