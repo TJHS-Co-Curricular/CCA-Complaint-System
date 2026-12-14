@@ -18,7 +18,7 @@ function doGet(e) {
   }
   const file = view === 'admin' ? 'PageAdmin' : view === 'teacher' ? 'PageTeacher' : 'PageNoAccess';
   const t = HtmlService.createTemplateFromFile(file);
-  t.appTitle = APP_TITLE;
+  t.appName = APP_NAME;
   t.appVersion = APP_VERSION;
   t.year = new Date().getFullYear();
   t.message = message;

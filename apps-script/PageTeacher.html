@@ -11,7 +11,7 @@
     <div class="wrap">
       <div class="title">班级 / 学会投诉记录<small>循人中学联课活动处</small></div>
       <a class="btn small hidden" id="admin-link" href="<?= appUrl ?>?page=admin">管理页面</a>
-      <button class="theme-btn" type="button">主题：自动</button>
+      <button class="theme-btn" id="themeBtn" type="button" title="外观（按一下切换 自动 / 亮 / 暗）">🌓 自动</button>
       <nav class="tabs">
         <button class="tab on" data-tab="submit" type="button">提交投诉</button>
         <button class="tab" data-tab="mine" type="button">我的投诉</button>
@@ -100,7 +100,7 @@
     </section>
   </main>
 
-  <footer class="foot">© <?= year ?> 循人中学 · <?= appTitle ?> · v<?= appVersion ?></footer>
+  <footer class="foot">© <?= year ?> 循人中学 · <?= appName ?> · v<?= appVersion ?></footer>
 
   <?!= include_('JsCommon') ?>
   <?!= include_('JsPhoto') ?>

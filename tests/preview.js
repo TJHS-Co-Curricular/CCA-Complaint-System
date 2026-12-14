@@ -1,0 +1,94 @@
+'use strict';
+// preview.js —— 用假资料在本机浏览器看网页（不连 Google）：node tests/preview.js
+//   老师页：http://127.0.0.1:15040/          （身份：teacher01@school.test）
+//   管理页：http://127.0.0.1:15040/?page=admin （身份：boss@school.test）
+// 后端是真的 apps-script/*.gs，Sheet / Drive 是 tests/fake-google.js 的假服务，资料全是合成的，关掉就消失。
+// 只开放本机（127.0.0.1）。
+
+const http = require('http');
+const { load } = require('./load');
+const { fakeGoogle, DEPLOYER } = require('./fake-google');
+const { render } = require('./render');
+
+const PORT = Number(process.env.PREVIEW_PORT) || 15040;
+const BOSS = 'boss@school.test';
+const T1 = 'teacher01@school.test';
+// 1x1 的 JPEG（预览用的照片）
+const JPEG = '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+
+const g = fakeGoogle();
+const { get } = load(Object.assign({}, g.stubs, { console }));
+const as = (email, fn) => { g.setMe(email); return fn(); };
+
+/* ---------- 合成资料 ---------- */
+as(DEPLOYER, () => get('setup')());
+as(BOSS, () => {
+  get('adminBatchUnits')('测试一甲,班级\n测试一乙,班级\n测试二甲,班级\n测试学会甲,学会\n测试学会乙,学会');
+  get('adminBatchTeachers')(T1 + ',测试老师甲\nteacher02@school.test,测试老师乙');
+});
+let n = 0;
+function seed(email, type, target, content) {
+  const t = (++n).toString(16).padStart(32, '0');
+  as(email, () => {
+    const p = get('uploadTempPhoto')({ token: t, seq: 1, photo: JPEG, thumb: JPEG });
+    get('submitComplaint')({ token: t, targetType: type, targetName: target, content, photos: [JSON.parse(JSON.stringify(p))] });
+  });
+}
+seed(T1, '班级', '测试一甲', '午休时间在走廊大声喧哗，劝阻后仍继续。');
+seed(T1, '学会', '测试学会甲', '活动结束后课室没有整理，桌椅凌乱。');
+seed('teacher02@school.test', '班级', '测试二甲', '课室风扇没关就离开。');
+const firstId = 'TS' + new Date().getFullYear() + '-002';
+as(BOSS, () => get('adminVoid')(firstId, '重复提交（测试）'));
+
+/* ---------- 网页 ---------- */
+const STUB = `<script>
+/* 预览用：把 google.script.run 转给本机的假后端 */
+window.google = { script: { run: (function make(ok, bad) {
+  return new Proxy({}, { get: function (_, fn) {
+    if (fn === 'withSuccessHandler') return function (f) { return make(f, bad); };
+    if (fn === 'withFailureHandler') return function (f) { return make(ok, f); };
+    return function () {
+      var args = Array.prototype.slice.call(arguments);
+      fetch('/run' + location.search, { method: 'POST', body: JSON.stringify({ fn: fn, args: args }) })
+        .then(function (r) { return r.json(); })
+        .then(function (r) { if (r.error) (bad || console.error)(new Error(r.error)); else ok && ok(r.result); })
+        .catch(function (e) { (bad || console.error)(e); });
+    };
+  } });
+})() } };
+</script>`;
+
+function page(query) {
+  const admin = query.get('page') === 'admin';
+  const user = query.get('as') || (admin ? BOSS : T1);
+  let file = admin ? 'PageAdmin.html' : 'PageTeacher.html';
+  let message = '';
+  try { as(user, () => get('ctx_')()); } catch (e) { file = 'PageNoAccess.html'; message = e.message; }
+  if (admin && file !== 'PageNoAccess.html' && !as(user, () => get('isAdmin_')(user))) { file = 'PageNoAccess.html'; message = '没有权限。'; }
+  return render(file, { appUrl: '/', message, appVersion: get('APP_VERSION'), year: new Date().getFullYear() }).replace('</head>', STUB + '</head>');
+}
+
+http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://127.0.0.1');
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method === 'POST' && url.pathname === '/run') {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      const admin = url.searchParams.get('page') === 'admin';
+      const user = url.searchParams.get('as') || (admin ? BOSS : T1);
+      let out;
+      try {
+        const { fn, args } = JSON.parse(body);
+        if (!/^[A-Za-z]+$/.test(fn)) throw new Error('不接受的函数名');   // 和 Apps Script 一样：_ 结尾的叫不到
+        out = { result: JSON.parse(JSON.stringify(as(user, () => get(fn)(...args)) ?? null)) };
+      } catch (e) { out = { error: e.message }; }
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify(out));
+    });
+    return;
+  }
+  if (url.pathname !== '/') { res.statusCode = 404; res.end('404'); return; }
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.end(page(url.searchParams));
+}).listen(PORT, '127.0.0.1', () => console.log('预览：http://127.0.0.1:' + PORT + '/  （管理页加 ?page=admin）'));

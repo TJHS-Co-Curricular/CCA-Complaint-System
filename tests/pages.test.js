@@ -1,32 +1,9 @@
 'use strict';
-// 网页模板：照 Apps Script 的方式组装页面（include_ 嵌入样式和 JS、<?= ?> 填值），检查组装得起来、程序语法对。
-// 也给 tests/preview.js 用：产生可以直接用浏览器打开的预览页。
+// 网页模板：组装三个页面（tests/render.js），检查载入的文件都在、程序语法对、页脚和主题按钮照规范。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs');
-const path = require('path');
-const { SRC } = require('./load');
-
-const VARS = { appTitle: '循人中学联课活动处 · 班级/学会投诉记录系统', appVersion: '9.9.9', year: 2026, message: '没有权限。', appUrl: 'https://script.google.com/a/macros/school.test/s/TEST/exec' };
-
-function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-
-/** 组装一页：include_('X') 换成 X.html 的内容；<?= ?> 转义后填入；<?!= ?> 原样填入 */
-function render(file, vars) {
-  vars = Object.assign({}, VARS, vars || {});
-  let src = fs.readFileSync(path.join(SRC, file), 'utf8');
-  src = src.replace(/<\?!=\s*include_\('(\w+)'\)\s*;?\s*\?>/g, (m, n) => {
-    const f = path.join(SRC, n + '.html');
-    if (!fs.existsSync(f)) throw new Error(file + ' 载入的 ' + n + '.html 不存在');
-    return fs.readFileSync(f, 'utf8');
-  });
-  if (/<\?(?!=)/.test(src.replace(/<\?=|<\?!=/g, ''))) throw new Error(file + ' 有不支持的模板写法');
-  return src.replace(/<\?(!?)=\s*([\s\S]*?)\s*\?>/g, (m, raw, expr) => {
-    const v = new Function(...Object.keys(vars), 'return (' + expr + ');')(...Object.values(vars));
-    return raw ? String(v) : esc(v);
-  });
-}
+const { render } = require('./render');
 
 const PAGES = ['PageTeacher.html', 'PageAdmin.html', 'PageNoAccess.html'];
 
@@ -41,4 +18,8 @@ test('页面里的程序语法都对', () => {
   });
 });
 
-module.exports = { render, VARS };
+test('外观：页脚「© 年份 循人中学 · 程序名 · v版本号」；老师页、管理页右上角有主题切换（自动 / 亮 / 暗）', () => {
+  PAGES.forEach((p) => assert.match(render(p), /© 2026 循人中学 · 班级\/学会投诉记录系统 · v9\.9\.9/, p));
+  ['PageTeacher.html', 'PageAdmin.html'].forEach((p) => assert.match(render(p), /id="themeBtn"[^>]*>🌓 自动</, p));
+});
+

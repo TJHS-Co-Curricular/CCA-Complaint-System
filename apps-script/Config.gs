@@ -11,6 +11,8 @@ var APP_DATE = '2026-12-14';
 /** 中文程序名：网页标题、页脚用 */
 var APP_TITLE = '循人中学联课活动处 · 班级/学会投诉记录系统';
 var APP_SHORT = '投诉记录系统';
+/** 页脚用的程序名：© 年份 循人中学 · 程序名 · v版本号 */
+var APP_NAME = '班级/学会投诉记录系统';
 
 let settingsMemo_ = null;
 

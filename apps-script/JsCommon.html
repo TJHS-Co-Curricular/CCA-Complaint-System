@@ -176,7 +176,7 @@
   /* ---------- 主题（自动 / 亮 / 暗） ---------- */
 
   var THEMES = ['auto', 'light', 'dark'];
-  var THEME_LABEL = { auto: '主题：自动', light: '主题：亮', dark: '主题：暗' };
+  var THEME_LABEL = { auto: '🌓 自动', light: '☀ 亮', dark: '🌙 暗' };   // 起始包的写法（lang-apps-script.md 第 7 节）
   function applyTheme(t) {
     if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
     else document.documentElement.removeAttribute('data-theme');
