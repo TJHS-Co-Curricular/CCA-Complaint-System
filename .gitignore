@@ -6,9 +6,10 @@ logs/
 cache/
 
 # ---------- clasp ----------
-# .clasp.json 含本校的 scriptId，只提交 .clasp.json.example
+# .clasp.json 含本校的 scriptId，只提交 apps-script/.clasp.json.example
 .clasp.json
 .clasprc.json
+*.old-root
 
 # ---------- Node ----------
 node_modules/
@@ -19,12 +20,15 @@ node_modules/
 *.log
 *.bak
 *.csv
+*.xlsx
 Thumbs.db
 desktop.ini
 Desktop.ini
 .DS_Store
 
-# ---------- 编辑器 ----------
+# ---------- 编辑器 / 工具 ----------
 .vscode/
 .idea/
 *.swp
+.claude/settings.local.json
+.preview/
