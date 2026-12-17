@@ -479,7 +479,8 @@
   $('#l-kw').addEventListener('input', renderLogs);
   $('#l-reload').addEventListener('click', loadLogs);
 
-  // 一打开先显示投诉总览
+  // 一打开先显示网址 ?tab= 指定的分页（默认投诉总览）；投诉总览的资料先载入，其它分页的「按单位看」要用
   loaded.listPromise = loadList();
+  showTab(App.startTab('list'));
 })((window.App = window.App || {}));
 </script>

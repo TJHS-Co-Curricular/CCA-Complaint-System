@@ -27,10 +27,9 @@
     $('#f-content').maxLength = b.limits.content;
     $('#photo-rule').textContent = b.minPhotos === b.maxPhotos ? '（' + b.minPhotos + ' 张）' : '（' + b.minPhotos + ' 到 ' + b.maxPhotos + ' 张）';
     $('#withdraw-rule').textContent = b.withdrawDays > 0 ? '提交后 ' + b.withdrawDays + ' 天内可以撤回。' : '目前设置为提交后不能撤回。';
-    if (b.isAdmin) $('#admin-link').classList.remove('hidden');
     if (b.open) $('#form').classList.remove('hidden');
     else $('#closed').classList.remove('hidden');
-    showTab(location.hash === '#mine' ? 'mine' : 'submit');
+    showTab(App.startTab('submit'));
     renderPhotos();
   }).catch(function (e) {
     var m = $('#boot-msg');

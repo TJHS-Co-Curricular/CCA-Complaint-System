@@ -59,6 +59,9 @@ window.google = { script: { run: (function make(ok, bad) {
 })() } };
 </script>`;
 
+// 和 Main.gs 的 addMetaTag('viewport', …) 一样，手机宽度才会用手机的排版
+const VIEWPORT = '<meta name="viewport" content="width=device-width, initial-scale=1">\n';
+
 function page(query) {
   const admin = query.get('page') === 'admin';
   const user = query.get('as') || (admin ? BOSS : T1);
@@ -66,7 +69,11 @@ function page(query) {
   let message = '';
   try { as(user, () => get('ctx_')()); } catch (e) { file = 'PageNoAccess.html'; message = e.message; }
   if (admin && file !== 'PageNoAccess.html' && !as(user, () => get('isAdmin_')(user))) { file = 'PageNoAccess.html'; message = '没有权限。'; }
-  return render(file, { appUrl: '/', message, appVersion: get('APP_VERSION'), year: new Date().getFullYear() }).replace('</head>', STUB + '</head>');
+  const noAccess = file === 'PageNoAccess.html';
+  const view = noAccess ? 'noaccess' : admin ? 'admin' : 'teacher';
+  const isAdmin = !noAccess && as(user, () => get('isAdmin_')(user));
+  return render(file, { appUrl: '/', message, appVersion: get('APP_VERSION'), year: new Date().getFullYear(),
+    who: noAccess ? '' : user, isAdmin, tab: get('pageTab_')(view, query.get('tab')) }).replace('</head>', VIEWPORT + STUB + '</head>');
 }
 
 http.createServer((req, res) => {

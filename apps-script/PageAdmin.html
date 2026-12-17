@@ -7,20 +7,28 @@
   <?!= include_('Theme') ?>
 </head>
 <body>
-  <header class="topbar noprint">
-    <div class="wrap wide">
-      <div class="title">投诉记录 · 管理<small>循人中学联课活动处</small></div>
-      <a class="btn small" href="<?= appUrl ?>">老师页面</a>
-      <button class="theme-btn" id="themeBtn" type="button" title="外观（按一下切换 自动 / 亮 / 暗）">🌓 自动</button>
-      <nav class="tabs">
-        <button class="tab on" data-tab="list" type="button">投诉总览</button>
-        <button class="tab" data-tab="stats" type="button">统计</button>
-        <button class="tab" data-tab="lists" type="button">名单管理</button>
-        <button class="tab" data-tab="settings" type="button">系统设置</button>
-        <button class="tab" data-tab="logs" type="button">操作日志</button>
-      </nav>
-    </div>
+  <!-- 顶部导航列：和老师页同一排完整的链接，「管理」标为目前页；点其它链接回到老师页的那一页（70-web-ui 第 6 节，方案甲） -->
+  <header class="appbar noprint" data-start-tab="<?= tab ?>">
+    <span class="brand"><span class="seal" aria-hidden="true">投<br>诉</span><span class="bname"><?= appName ?><small>循人中学联课活动处</small></span></span>
+    <nav class="links" aria-label="页面">
+      <a href="<?= appUrl ?>?tab=submit" target="_top">提交投诉</a>
+      <a href="<?= appUrl ?>?tab=mine" target="_top">我的投诉</a>
+      <a href="<?= appUrl ?>?page=admin" target="_top" id="admin-link" class="on" aria-current="page">管理</a>
+    </nav>
+    <span class="sp"></span>
+    <span class="acct"><span class="who"><?= who ?></span><span class="ver">v<?= appVersion ?></span></span>
+    <button class="hd" id="themeBtn" type="button" title="外观（按一下切换 自动 / 亮 / 暗）">🌓 自动</button>
   </header>
+  <!-- 管理页里面的分页 -->
+  <div class="subbar noprint">
+    <nav class="tabs wrap wide" aria-label="管理">
+      <button class="tab" data-tab="list" type="button">投诉总览</button>
+      <button class="tab" data-tab="stats" type="button">统计</button>
+      <button class="tab" data-tab="lists" type="button">名单管理</button>
+      <button class="tab" data-tab="settings" type="button">系统设置</button>
+      <button class="tab" data-tab="logs" type="button">操作日志</button>
+    </nav>
+  </div>
 
   <main class="wrap wide">
     <!-- 投诉总览 -->

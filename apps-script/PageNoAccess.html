@@ -7,6 +7,12 @@
   <?!= include_('Theme') ?>
 </head>
 <body>
+  <header class="appbar noprint">
+    <span class="brand"><span class="seal" aria-hidden="true">投<br>诉</span><span class="bname"><?= appName ?><small>循人中学联课活动处</small></span></span>
+    <span class="sp"></span>
+    <span class="acct"><span class="who"><?= who ?></span><span class="ver">v<?= appVersion ?></span></span>
+    <button class="hd" id="themeBtn" type="button" title="外观（按一下切换 自动 / 亮 / 暗）">🌓 自动</button>
+  </header>
   <main class="wrap">
     <div class="card" style="margin-top:40px;text-align:center">
       <h1>班级 / 学会投诉记录</h1>
@@ -15,5 +21,7 @@
     </div>
   </main>
   <footer class="foot">© <?= year ?> 循人中学 · <?= appName ?> · v<?= appVersion ?></footer>
+  <?!= include_('JsCommon') ?>
+  <script>App.initTheme();</script>
 </body>
 </html>

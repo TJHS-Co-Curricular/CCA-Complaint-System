@@ -7,16 +7,19 @@
   <?!= include_('Theme') ?>
 </head>
 <body>
-  <header class="topbar noprint">
-    <div class="wrap">
-      <div class="title">班级 / 学会投诉记录<small>循人中学联课活动处</small></div>
-      <a class="btn small hidden" id="admin-link" href="<?= appUrl ?>?page=admin">管理页面</a>
-      <button class="theme-btn" id="themeBtn" type="button" title="外观（按一下切换 自动 / 亮 / 暗）">🌓 自动</button>
-      <nav class="tabs">
-        <button class="tab on" data-tab="submit" type="button">提交投诉</button>
-        <button class="tab" data-tab="mine" type="button">我的投诉</button>
-      </nav>
-    </div>
+  <!-- 顶部导航列（70-web-ui 第 6 节，维护者定 2026-12-17，方案甲）：一排链接，「管理」排最后、只有管理员的网页里才有、同一个分页打开 -->
+  <header class="appbar noprint" data-start-tab="<?= tab ?>">
+    <span class="brand"><span class="seal" aria-hidden="true">投<br>诉</span><span class="bname"><?= appName ?><small>循人中学联课活动处</small></span></span>
+    <nav class="links" aria-label="页面">
+      <a href="<?= appUrl ?>?tab=submit" target="_top" data-tab="submit">提交投诉</a>
+      <a href="<?= appUrl ?>?tab=mine" target="_top" data-tab="mine">我的投诉</a>
+<? if (isAdmin) { ?>
+      <a href="<?= appUrl ?>?page=admin" target="_top" id="admin-link">管理</a>
+<? } ?>
+    </nav>
+    <span class="sp"></span>
+    <span class="acct"><span class="who"><?= who ?></span><span class="ver">v<?= appVersion ?></span></span>
+    <button class="hd" id="themeBtn" type="button" title="外观（按一下切换 自动 / 亮 / 暗）">🌓 自动</button>
   </header>
 
   <main class="wrap">

@@ -29,3 +29,33 @@ test('老师页：提交时显示详细进度（每张照片一行、保存记�
   assert.match(h, /function startProgress\(/);
   assert.match(h, /保存记录（发编号、照片移到正式文件夹）/);
 });
+
+// 顶部导航列：70-web-ui 第 6 节（维护者定 2026-12-17），本项目用方案甲（维护者定 2026-12-17）
+test('顶部导航列：一排链接「提交投诉 · 我的投诉 · 管理」，「管理」排最后、只有管理员的网页里才有', () => {
+  const links = (h) => [...h.match(/<nav class="links"[\s\S]*?<\/nav>/)[0].matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((x) => x[1]);
+  const teacher = render('PageTeacher.html', { isAdmin: false });
+  assert.deepEqual(links(teacher), ['提交投诉', '我的投诉']);
+  assert.doesNotMatch(teacher, /page=admin/, '一般老师的网页里没有管理入口');
+  const boss = render('PageTeacher.html', { isAdmin: true });
+  assert.deepEqual(links(boss), ['提交投诉', '我的投诉', '管理']);
+  const admin = render('PageAdmin.html', { isAdmin: true });
+  assert.deepEqual(links(admin), ['提交投诉', '我的投诉', '管理'], '管理页是同一排完整的链接');
+  assert.match(admin, /id="admin-link"[^>]*class="on" aria-current="page">管理</, '管理页里「管理」标为目前页');
+  assert.match(admin, /href="[^"]*\?tab=mine" target="_top">我的投诉</, '点其它链接回到老师页的那一页');
+  [teacher, admin].forEach((h) => {
+    assert.match(h, /<header class="appbar[^"]*"[^>]*>\s*<span class="brand"><span class="seal"/, '深色底，左边印章 + 系统名');
+    const bar = h.match(/<header class="appbar[\s\S]*?<\/header>/)[0];
+    assert.doesNotMatch(bar, /_blank/, '同一个分页打开');
+    assert.doesNotMatch(bar, /⚙/, '不用 ⚙ 小按钮');
+    assert.match(h, /<span class="who">teacher1@school\.test<\/span><span class="ver">v9\.9\.9<\/span>/, '右边账号、版本');
+  });
+});
+
+test('网址 ?tab=：认得的分页才用，否则用第一个', () => {
+  const pageTab = require('./load').load({}).get('pageTab_');
+  assert.equal(pageTab('teacher', 'mine'), 'mine');
+  assert.equal(pageTab('teacher', 'logs'), 'submit');
+  assert.equal(pageTab('admin', 'stats'), 'stats');
+  assert.equal(pageTab('admin', '<x>'), 'list');
+  assert.equal(pageTab('noaccess', 'mine'), '');
+});

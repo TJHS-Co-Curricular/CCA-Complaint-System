@@ -180,14 +180,14 @@
   function applyTheme(t) {
     if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
     else document.documentElement.removeAttribute('data-theme');
-    var b = $('.theme-btn');
+    var b = $('#themeBtn');
     if (b) b.textContent = THEME_LABEL[t] || THEME_LABEL.auto;
   }
   function initTheme() {
     var t = 'auto';
     try { t = localStorage.getItem('cca-theme') || 'auto'; } catch (e) { /* 不能用 localStorage 就用自动 */ }
     applyTheme(t);
-    var b = $('.theme-btn');
+    var b = $('#themeBtn');
     if (b) b.addEventListener('click', function () {
       t = THEMES[(THEMES.indexOf(t) + 1) % THEMES.length];
       try { localStorage.setItem('cca-theme', t); } catch (e) { /* 忽略 */ }
@@ -202,16 +202,33 @@
     return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
   }
 
-  /** 分页标签：按钮 [data-tab=x] 对应区块 #tab-x。 */
+  /** 分页：按钮或导航列链接 [data-tab=x] 对应区块 #tab-x。
+   *  导航列的链接有真正的网址（?tab=x），在同一页时直接切换、不重新打开网页；按住 Ctrl 等照浏览器原本的做法。 */
   function initTabs(onShow) {
-    var btns = $all('.tab');
+    var btns = $all('[data-tab]');
     function show(name) {
-      btns.forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === name); });
+      btns.forEach(function (b) {
+        var on = b.getAttribute('data-tab') === name;
+        b.classList.toggle('on', on);
+        if (b.tagName === 'A') { if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+      });
       $all('[id^="tab-"]').forEach(function (s) { s.classList.toggle('hidden', s.id !== 'tab-' + name); });
       if (onShow) onShow(name);
     }
-    btns.forEach(function (b) { b.addEventListener('click', function () { show(b.getAttribute('data-tab')); }); });
+    btns.forEach(function (b) {
+      b.addEventListener('click', function (ev) {
+        if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button > 0) return;
+        ev.preventDefault();
+        show(b.getAttribute('data-tab'));
+      });
+    });
     return show;
+  }
+
+  /** 一打开要显示的分页：doGet 按 ?tab= 决定，写在顶栏的 data-start-tab */
+  function startTab(fallback) {
+    var h = $('.appbar');
+    return (h && h.getAttribute('data-start-tab')) || fallback;
   }
 
   App.esc = esc;
@@ -222,6 +239,7 @@
   App.lightbox = lightbox;
   App.newToken = newToken;
   App.initTabs = initTabs;
+  App.startTab = startTab;
   App.initTheme = initTheme;
 })((window.App = window.App || {}));
 </script>
