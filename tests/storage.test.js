@@ -202,3 +202,61 @@ test('批量贴上：全部对才写，已有的跳过 / 更新', () => {
   const t = plain(e.as(BOSS, () => e.get('adminBatchTeachers')('teacher03@school.test,测试老师丙\n' + T1 + ',测试老师甲改')));
   assert.deepEqual([t.ok, t.added, t.updated], [true, 1, 1]);
 });
+
+/* 学校通讯录带出姓名（维护者定 2026-12-17：自动带出，老师可以改） */
+const T3 = 'teacher03@school.test';
+
+test('通讯录：名单上没有的老师，打开时带出 Google 上的名字，可以改（不锁）', () => {
+  const e = env();
+  e.g.dir.people[T3] = 'Test Teacher Three';
+  e.g.dir.people['teacher033@school.test'] = '别人';   // 邮箱只是相像的不算
+  const b = plain(e.as(T3, () => e.get('getTeacherBootstrap')()));
+  assert.equal(b.name, 'Test Teacher Three');
+  assert.equal(b.nameKnown, false, '不锁，老师可以改');
+  assert.equal(b.nameFromDirectory, true);
+  e.as(T3, () => e.get('getTeacherBootstrap')());
+  assert.equal(e.g.dir.calls, 1, '查过就缓存，不再查');
+});
+
+test('通讯录：照带出的名字提交 → 教师表来源 = Google通讯录；之后从名单带出、锁住', () => {
+  const e = env();
+  e.g.dir.people[T3] = 'Test Teacher Three';
+  e.as(T3, () => e.get('getTeacherBootstrap')());
+  submit(e, T3, { name: 'Test Teacher Three' });
+  const t = e.sheet('教师').objects().find((x) => x['邮箱'] === T3);
+  assert.equal(t['姓名'], 'Test Teacher Three');
+  assert.equal(t['来源'], 'Google通讯录');
+  assert.ok(e.sheet('操作日志').objects().some((r) => String(r['详情']).includes('通讯录姓名')));
+  const b = plain(e.as(T3, () => e.get('getTeacherBootstrap')()));
+  assert.equal(b.nameKnown, true);
+  assert.equal(b.nameFromDirectory, false);
+});
+
+test('通讯录：老师把带出的名字改掉再提交 → 用改过的，来源 = 自填', () => {
+  const e = env();
+  e.g.dir.people[T3] = 'Test Teacher Three';
+  submit(e, T3, { name: '测试老师丙' });
+  const t = e.sheet('教师').objects().find((x) => x['邮箱'] === T3);
+  assert.equal(t['姓名'], '测试老师丙');
+  assert.equal(t['来源'], '自填');
+  assert.equal(e.sheet('投诉记录').objects()[0]['投诉者姓名'], '测试老师丙');
+});
+
+test('通讯录：查不到或出错 → 空白让老师自己填，照样能提交', () => {
+  const e = env();
+  let b = plain(e.as(T2, () => e.get('getTeacherBootstrap')()));
+  assert.equal(b.name, '');
+  assert.equal(b.nameFromDirectory, false);
+  e.g.dir.fail = true;
+  b = plain(e.as(T3, () => e.get('getTeacherBootstrap')()));
+  assert.equal(b.name, '');
+  assert.match(submit(e, T3, { name: '测试老师丙' }).id, /-001$/);
+});
+
+test('通讯录：名单上已经有的老师不查通讯录，名字照名单', () => {
+  const e = env();
+  e.g.dir.people[T1] = 'Other Name';
+  const b = plain(e.as(T1, () => e.get('getTeacherBootstrap')()));
+  assert.equal(b.name, '测试老师甲');
+  assert.equal(e.g.dir.calls, 0);
+});

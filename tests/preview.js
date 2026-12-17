@@ -17,7 +17,8 @@ const T1 = 'teacher01@school.test';
 // 1x1 的 JPEG（预览用的照片）
 const JPEG = '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
 
-const g = fakeGoogle();
+// 假的学校通讯录：用 ?as=teacher05@school.test 打开，看「从通讯录带出姓名」（名单上没有这个人）
+const g = fakeGoogle({ directory: { 'teacher05@school.test': 'Test Teacher Five' } });
 const { get } = load(Object.assign({}, g.stubs, { console }));
 const as = (email, fn) => { g.setMe(email); return fn(); };
 

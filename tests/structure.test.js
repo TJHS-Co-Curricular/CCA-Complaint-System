@@ -48,6 +48,9 @@ test('appsscript.json：Drive v3 高级服务、执行身份 = 部署者、访�
   assert.equal(j.runtimeVersion, 'V8');
   assert.deepEqual(j.webapp, { executeAs: 'USER_DEPLOYING', access: 'DOMAIN' });
   assert.ok(j.dependencies.enabledAdvancedServices.some((s) => s.userSymbol === 'Drive' && s.version === 'v3'));
+  // 学校通讯录带出姓名（维护者定 2026-12-17）：People 进阶服务 + 只读通讯录权限
+  assert.ok(j.dependencies.enabledAdvancedServices.some((s) => s.userSymbol === 'People' && s.serviceId === 'peopleapi'));
+  assert.ok(j.oauthScopes.includes('https://www.googleapis.com/auth/directory.readonly'));
 });
 
 test('每个给网页调用的函数，一开始就检查权限（ctx_ 或 adminCtx_）', () => {

@@ -28,6 +28,7 @@ apps-script/         ← clasp 的根目录，这里的文件全部会上传到 
   Db.gs              Sheet 当数据库：工作表定义、按标题读写、withLock_()、时间格式
   Auth.gs            ctx_() / adminCtx_()：认人、BLOCKED_EMAIL_REGEX、管理员
   DriveAccess.gs     管理员的 Drive 查看者权限（不发通知信）
+  Directory.gs       查学校 Google 通讯录的姓名（People 进阶服务，缓存 6 小时，出错回 ''）
   Photos.gs          暂存上传、核对、文件夹、缩图 / 大图、清理暂存
   Complaints.gs      定稿提交、我的投诉、撤回、总览、备注、作废 / 恢复、永久删除
   Lists.gs           班级学会、教师、管理员名单（批量：整批写或整批不写）
@@ -51,13 +52,14 @@ apps-script/         ← clasp 的根目录，这里的文件全部会上传到 
 - 发布：`node push.js "标题"`，再到「管理部署 › 编辑 › 新版本」。不要 `clasp deploy`、不要新建部署。
 - 定时触发器：`cleanupTempUploads`（每天凌晨 3 点，`setup()` 安装）——**函数名不能改**。
 - `setup()` 在 Apps Script 编辑器手动执行（只有部署者本人可以）。
-- 权限（scope）：`spreadsheets`、`drive`、`userinfo.email`、`script.scriptapp`。改了要用 `push.js --manifest`，再执行一次 `setup()` 授权。
+- 权限（scope）：`spreadsheets`、`drive`、`userinfo.email`、`script.scriptapp`、`directory.readonly`（2026-12-17 加，带出姓名用）。改了要用 `push.js --manifest`，再执行一次 `setup()` 授权。
 
 ## 4. 已确认的规则
 
 | 项目 | 决定 | 来源 |
 |---|---|---|
 | 谁可以提交 | 网域内任何人（被 BLOCKED_EMAIL_REGEX 挡住的除外）；名单上没有的人自己填姓名，记进教师表（来源 = 自填） | 维护者定（2026-12-14） |
+| 名单上没有的老师的姓名 | 从学校 Google 通讯录带出（People API `searchDirectoryPeople`，只认邮箱完全一样的人），**老师可以改**；没改 → 来源 = `Google通讯录`，改过 → `自填`；查不到 / 出错 → 空白让老师填，不影响提交 | 维护者定（2026-12-17，选「可以改」） |
 | 年份 | 公历年（编号和照片文件夹都用） | 维护者定（2026-12-14） |
 | 时区 | Asia/Kuala_Lumpur | 维护者定（2026-12-14） |
 | 撤回期限 | 从提交时间算起满 `WITHDRAW_DAYS` × 24 小时；0 = 不能撤回 | 维护者定（2026-12-14） |

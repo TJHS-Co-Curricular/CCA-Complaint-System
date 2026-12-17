@@ -22,7 +22,13 @@
     nameEl.value = b.name || '';
     nameEl.maxLength = b.limits.name;
     if (b.nameKnown) nameEl.readOnly = true;
-    else $('#name-hint').classList.remove('hidden');
+    else {
+      // 名单上没有：从学校通讯录带出的名字可以改；查不到就自己填
+      $('#name-hint').textContent = b.nameFromDirectory
+        ? '已从学校的 Google 通讯录带出，不对可以直接改。提交后会记住，下次自动带出。'
+        : '系统里还没有你的姓名，请填写。下次会自动带出。';
+      $('#name-hint').classList.remove('hidden');
+    }
     $('#content-max').textContent = b.limits.content;
     $('#f-content').maxLength = b.limits.content;
     $('#photo-rule').textContent = b.minPhotos === b.maxPhotos ? '（' + b.minPhotos + ' 张）' : '（' + b.minPhotos + ' 到 ' + b.maxPhotos + ' 张）';

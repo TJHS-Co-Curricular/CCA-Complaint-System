@@ -184,6 +184,8 @@ function fakeGoogle(opts) {
   }, opts.props || {}));
   const cache = fakeCache();
   const triggers = [];
+  // 假的学校通讯录：{ 邮箱: Google 上显示的名字 }；dir.fail = true 模拟查询出错；dir.calls 记查了几次
+  const dir = { people: Object.assign({}, opts.directory || {}), fail: false, calls: 0 };
   const stubs = {
     Session: {
       getActiveUser: () => ({ getEmail: () => me }),
@@ -196,6 +198,20 @@ function fakeGoogle(opts) {
     Drive: {
       Files: { get: (id) => ({ id: id, name: '测试根', mimeType: 'application/vnd.google-apps.folder', trashed: false, capabilities: { canAddChildren: true } }) },
       Permissions: { list: () => ({ permissions: [] }), create() {}, remove() {} }
+    },
+    People: {
+      People: {
+        searchDirectoryPeople: (args) => {
+          dir.calls++;
+          if (dir.fail) throw new Error('（测试）通讯录查不到');
+          const q = String(args.query || '').toLowerCase();
+          const people = Object.keys(dir.people).filter((m) => m.toLowerCase().includes(q)).map((m) => ({
+            names: [{ displayName: dir.people[m], metadata: { primary: true } }],
+            emailAddresses: [{ value: m }]
+          }));
+          return people.length ? { people } : {};
+        }
+      }
     },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     CacheService: { getScriptCache: () => cache },
@@ -216,7 +232,7 @@ function fakeGoogle(opts) {
     }
   };
   return {
-    stubs, ss, drive, props, cache, triggers, DEPLOYER,
+    stubs, ss, drive, props, cache, triggers, dir, DEPLOYER,
     setMe(email) { me = email; }
   };
 }

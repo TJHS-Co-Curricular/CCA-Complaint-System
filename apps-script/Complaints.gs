@@ -55,10 +55,13 @@ function getTeacherBootstrap() {
   const c = ctx_();
   const s = c.settings;
   const name = teacherName_(c.email);
+  // 名单上没有：从学校通讯录带出 Google 上的名字，老师可以改（维护者定 2026-12-17）
+  const dirName = name ? '' : directoryName_(c.email);
   return {
     email: c.email,
-    name: name,
+    name: name || dirName,
     nameKnown: !!name,
+    nameFromDirectory: !!dirName,
     isAdmin: c.isAdmin,
     open: s.SUBMISSION_OPEN,
     minPhotos: s.MIN_PHOTOS,
@@ -112,7 +115,12 @@ function submitComplaint(req) {
 
   let name = teacherName_(c.email);
   const selfFilled = !name;
-  if (selfFilled) name = cleanText_(req.name, LIMITS.NAME, '你的姓名', true);
+  let nameSource = NAME_SOURCE.SELF;
+  if (selfFilled) {
+    name = cleanText_(req.name, LIMITS.NAME, '你的姓名', true);
+    // 和通讯录的名字一样 → 来源记「Google通讯录」；老师改过 → 「自填」（通讯录有缓存，这里通常不会再查一次）
+    if (name === directoryName_(c.email)) nameSource = NAME_SOURCE.DIRECTORY;
+  }
 
   const tempId = tempFolder_().getId();
 
@@ -179,8 +187,8 @@ function submitComplaint(req) {
     if (selfFilled) {
       const t = readTable_(SHEETS.TEACHERS);
       if (!t.rows.some(function (r) { return normEmail_(r['邮箱']) === c.email; })) {
-        appendRows_(t, [{ '邮箱': c.email, '姓名': name, '来源': '自填', '加入时间': now }]);
-        log_(c.email, '名单·教师', '', '自填姓名：' + name);
+        appendRows_(t, [{ '邮箱': c.email, '姓名': name, '来源': nameSource, '加入时间': now }]);
+        log_(c.email, '名单·教师', '', (nameSource === NAME_SOURCE.DIRECTORY ? '通讯录姓名：' : '自填姓名：') + name);
       }
     }
     log_(c.email, '提交', id, type + '「' + unit.name + '」，照片 ' + files.length + ' 张');

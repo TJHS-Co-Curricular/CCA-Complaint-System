@@ -129,3 +129,18 @@ test('JPEG 检查：开头要是 FF D8 FF', () => {
   assert.throws(() => get('stripJpegDataUrl_')('data:image/png;base64,AAAA'), /只接受 JPEG/);
   assert.equal(get('stripJpegDataUrl_')('data:image/jpeg;base64,AAAA'), 'AAAA');
 });
+
+test('directoryNameFrom_：只认邮箱完全一样的人，取主要名字，去掉多余空白，太长截断', () => {
+  const { get } = load();
+  const f = get('directoryNameFrom_');
+  const resp = { people: [
+    { names: [{ displayName: '别人' }], emailAddresses: [{ value: 'teacher033@school.test' }] },
+    { names: [{ displayName: 'Nick', metadata: {} }, { displayName: '  Test\n  Three ', metadata: { primary: true } }], emailAddresses: [{ value: 'Teacher03@School.test' }] }
+  ] };
+  assert.equal(f(resp, 'teacher03@school.test'), 'Test Three');
+  assert.equal(f(resp, 'nobody@school.test'), '');
+  assert.equal(f({}, 'teacher03@school.test'), '');
+  assert.equal(f(null, 'teacher03@school.test'), '');
+  assert.equal(f({ people: [{ names: [{ givenName: '三', familyName: '测试' }], emailAddresses: [{ value: 'a@b.test' }] }] }, 'a@b.test'), '三 测试');
+  assert.equal(f({ people: [{ names: [{ displayName: 'x'.repeat(80) }], emailAddresses: [{ value: 'a@b.test' }] }] }, 'a@b.test').length, 50);
+});

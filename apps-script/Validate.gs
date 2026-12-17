@@ -370,3 +370,27 @@ function validateSettingsInput_(input) {
   }
   return { values: values, errors: errors };
 }
+
+/* ======================= 学校通讯录的姓名（维护者定 2026-12-17） ======================= */
+
+const NAME_SOURCE = { SELF: '自填', DIRECTORY: 'Google通讯录' };
+
+/**
+ * 从 People API searchDirectoryPeople 的回复里，找出「邮箱完全一样」那个人的显示名称。
+ * 找不到、名字空白 → ''。名字太长就截到 LIMITS.NAME 字（老师还可以自己改）。
+ */
+function directoryNameFrom_(resp, email) {
+  const want = normEmail_(email);
+  const people = (resp && resp.people) || [];
+  for (let i = 0; i < people.length; i++) {
+    const p = people[i] || {};
+    const mails = (p.emailAddresses || []).map(function (m) { return normEmail_(m && m.value); });
+    if (mails.indexOf(want) < 0) continue;
+    const names = p.names || [];
+    const n = names.filter(function (x) { return x && x.metadata && x.metadata.primary; })[0] || names[0];
+    const s = n ? String(n.displayName || [n.givenName, n.familyName].filter(Boolean).join(' ') || '')
+      .replace(/[\u0000-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim() : '';
+    return s.slice(0, LIMITS.NAME);
+  }
+  return '';
+}
