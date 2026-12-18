@@ -54,12 +54,12 @@ function activeUnits_() {
 function getTeacherBootstrap() {
   const c = ctx_();
   const s = c.settings;
-  const name = teacherName_(c.email);
-  // 名单上没有：从学校通讯录带出 Google 上的名字，老师可以改（维护者定 2026-12-17）
-  const dirName = name ? '' : directoryName_(c.email);
+  // 姓名一律从学校通讯录取，查得到就固定；查不到用教师名单；都没有才让老师手填（lang-apps-script 第 8 节，维护者定 2026-12-18）
+  const dirName = directoryName_(c.email);
+  const name = dirName || teacherName_(c.email);
   return {
     email: c.email,
-    name: name || dirName,
+    name: name,
     nameKnown: !!name,
     nameFromDirectory: !!dirName,
     isAdmin: c.isAdmin,
@@ -113,14 +113,11 @@ function submitComplaint(req) {
     });
   });
 
-  let name = teacherName_(c.email);
-  const selfFilled = !name;
-  let nameSource = NAME_SOURCE.SELF;
-  if (selfFilled) {
-    name = cleanText_(req.name, LIMITS.NAME, '你的姓名', true);
-    // 和通讯录的名字一样 → 来源记「Google通讯录」；老师改过 → 「自填」（通讯录有缓存，这里通常不会再查一次）
-    if (name === directoryName_(c.email)) nameSource = NAME_SOURCE.DIRECTORY;
-  }
+  // 姓名：通讯录 → 教师名单 → 老师手填（只有前两个都没有时才看网页送来的姓名；通讯录有快取，这里通常不会再查一次）
+  const dirName = directoryName_(c.email);
+  let name = dirName || teacherName_(c.email);
+  const nameSource = dirName ? NAME_SOURCE.DIRECTORY : NAME_SOURCE.SELF;
+  if (!name) name = cleanText_(req.name, LIMITS.NAME, '你的姓名', true);
 
   const tempId = tempFolder_().getId();
 
@@ -184,12 +181,18 @@ function submitComplaint(req) {
     appendRows_(readTable_(SHEETS.PHOTOS), photoRows);
     props.setProperty(seqKey, String(seq));
 
-    if (selfFilled) {
-      const t = readTable_(SHEETS.TEACHERS);
-      if (!t.rows.some(function (r) { return normEmail_(r['邮箱']) === c.email; })) {
-        appendRows_(t, [{ '邮箱': c.email, '姓名': name, '来源': nameSource, '加入时间': now }]);
-        log_(c.email, '名单·教师', '', (nameSource === NAME_SOURCE.DIRECTORY ? '通讯录姓名：' : '自填姓名：') + name);
-      }
+    // 教师名单：没有就记进去；通讯录的姓名和名单上的不一样，顺便更新成通讯录的（名单只是通讯录查不到时的退路）
+    const t = readTable_(SHEETS.TEACHERS);
+    const mine = t.rows.filter(function (r) { return normEmail_(r['邮箱']) === c.email; })[0];
+    if (!mine) {
+      appendRows_(t, [{ '邮箱': c.email, '姓名': name, '来源': nameSource, '加入时间': now }]);
+      log_(c.email, '名单·教师', '', (nameSource === NAME_SOURCE.DIRECTORY ? '通讯录姓名：' : '自填姓名：') + name);
+    } else if (dirName && String(mine['姓名']) !== dirName) {
+      const old = String(mine['姓名']);
+      mine['姓名'] = dirName;
+      mine['来源'] = NAME_SOURCE.DIRECTORY;
+      updateRow_(t, mine);
+      log_(c.email, '名单·教师', '', c.email + ' 姓名按通讯录更新：' + old + ' → ' + dirName);
     }
     log_(c.email, '提交', id, type + '「' + unit.name + '」，照片 ' + files.length + ' 张');
     cache.put(finKey, JSON.stringify({ id: id, email: c.email }), FINAL_CACHE_SEC);

@@ -95,9 +95,22 @@ test('批量贴上班级学会：一行「名称,类型」，中文逗号也接�
 
 test('批量贴上教师：被挡的账号不能加进教师表（维护者定 2026-12-14）', () => {
   const r = get('parseTeacherBatch_')('Teacher01@school.test,测试甲\na123456@school.test,测试乙\nbad-email,测试丙\nteacher01@school.test,重复', '^a\\d+@');
-  assert.deepEqual(plain(r.items), [{ email: 'teacher01@school.test', name: '测试甲' }]);
+  assert.deepEqual(plain(r.items), [{ email: 'teacher01@school.test', name: '测试甲', line: 1, text: 'Teacher01@school.test,测试甲' }]);
   assert.equal(r.errors.length, 3);
   assert.match(r.errors[0].reason, /BLOCKED_EMAIL_REGEX/);
+});
+
+test('批量贴上教师：可以只写邮箱（姓名从通讯录取，维护者定 2026-12-18）', () => {
+  const r = get('parseTeacherBatch_')('teacher05@school.test\nteacher06@school.test,测试己', '^a\\d+@');
+  assert.deepEqual(plain(r.items).map((x) => [x.email, x.name]), [['teacher05@school.test', ''], ['teacher06@school.test', '测试己']]);
+  assert.equal(r.errors.length, 0);
+});
+
+test('用户名：格式「姓名(电邮)」，半角括号、不空格；没有姓名只显示电邮；没有邮箱不显示（lang-apps-script 第 8 节）', () => {
+  const f = get('userLabelFrom_');
+  assert.equal(f('测试老师甲', 'Teacher01@School.test'), '测试老师甲(teacher01@school.test)');
+  assert.equal(f('', 'teacher01@school.test'), 'teacher01@school.test');
+  assert.equal(f('测试老师甲', ''), '');
 });
 
 test('写进 Sheet 的文字一律加 \' （防公式、防自动转日期）', () => {

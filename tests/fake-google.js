@@ -185,7 +185,7 @@ function fakeGoogle(opts) {
   const cache = fakeCache();
   const triggers = [];
   // 假的学校通讯录：{ 邮箱: Google 上显示的名字 }；dir.fail = true 模拟查询出错；dir.calls 记查了几次
-  const dir = { people: Object.assign({}, opts.directory || {}), fail: false, calls: 0 };
+  const dir = { people: Object.assign({}, opts.directory || {}), fail: false, calls: 0, listCalls: 0 };
   const stubs = {
     Session: {
       getActiveUser: () => ({ getEmail: () => me }),
@@ -210,6 +210,17 @@ function fakeGoogle(opts) {
             emailAddresses: [{ value: m }]
           }));
           return people.length ? { people } : {};
+        },
+        // 整个通讯录（批量用）：一页 pageSize 人，nextPageToken 翻页
+        listDirectoryPeople: (args) => {
+          dir.listCalls++;
+          if (dir.fail) throw new Error('（测试）通讯录读不到');
+          const all = Object.keys(dir.people), size = args.pageSize || 1000, from = Number(args.pageToken || 0);
+          const people = all.slice(from, from + size).map((m) => ({
+            names: [{ displayName: dir.people[m], metadata: { primary: true } }],
+            emailAddresses: [{ value: m }]
+          }));
+          return from + size < all.length ? { people, nextPageToken: String(from + size) } : { people };
         }
       }
     },

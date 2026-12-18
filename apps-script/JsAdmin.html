@@ -327,30 +327,54 @@
     $('#teachers-table tbody').innerHTML = rows.length ? rows.slice(0, 500).map(function (t) {
       return '<tr><td data-label="邮箱">' + esc(t.email) + '</td><td data-label="姓名">' + esc(t.name) + '</td>' +
         '<td data-label="来源">' + esc(t.source) + '</td><td data-label="加入" class="mono">' + esc(t.added) + '</td>' +
-        '<td><button class="btn small" type="button" data-edit="' + esc(t.email) + '" data-name="' + esc(t.name) + '">修改</button></td></tr>';
+        '<td><button class="btn small" type="button" data-edit="' + esc(t.email) + '" title="按通讯录重新取姓名">更新姓名</button></td></tr>';
     }).join('') + (rows.length > 500 ? '<tr><td colspan="5" class="muted">只显示前 500 位，请用搜索。</td></tr>' : '')
       : '<tr><td colspan="5" class="muted">没有教师资料。</td></tr>';
     $all('#teachers-table [data-edit]').forEach(function (b) {
       b.addEventListener('click', function () {
         $('#t-email').value = b.getAttribute('data-edit');
-        $('#t-name').value = b.getAttribute('data-name');
-        $('#t-name').focus();
+        teacherName.lookup();
+        $('#t-email').scrollIntoView({ block: 'center' });
       });
     });
   }
+  /**
+   * 打完邮箱就查通讯录的姓名给管理员核对（lang-apps-script 第 8 节，维护者定 2026-12-18）：
+   * 查得到只显示「通讯录：姓名」；查不到才出现姓名格，写明「通讯录查不到，请手填」。
+   */
+  function nameLookup(p) {
+    var seq = 0;
+    function reset() { $(p + '-found').textContent = ''; $(p + '-name-box').classList.add('hidden'); $(p + '-name').value = ''; }
+    function lookup() {
+      var email = $(p + '-email').value.trim();
+      reset();
+      if (!email) return;
+      var mine = ++seq;
+      $(p + '-found').textContent = '正在查通讯录…';
+      App.api('adminLookupName', email).then(function (r) {
+        if (mine !== seq) return;
+        if (r.name) $(p + '-found').textContent = '通讯录：' + r.name + '（保存时用这个姓名）';
+        else { $(p + '-found').textContent = '通讯录查不到 ' + r.email + ' 的姓名，请手填。'; $(p + '-name-box').classList.remove('hidden'); $(p + '-name').focus(); }
+      }).catch(function (e) { if (mine === seq) $(p + '-found').textContent = (e && e.message) || String(e); });
+    }
+    $(p + '-email').addEventListener('change', lookup);
+    return { lookup: lookup, reset: function () { $(p + '-email').value = ''; reset(); } };
+  }
+  var teacherName = nameLookup('#t'), adminName = nameLookup('#a');
+
   $('#t-filter').addEventListener('input', renderTeachers);
   $('#t-save').addEventListener('click', function () {
     App.api('adminSaveTeacher', $('#t-email').value, $('#t-name').value).then(function (l) {
-      setLists(l); $('#t-email').value = ''; $('#t-name').value = ''; ui.toast('已保存。');
+      setLists(l); teacherName.reset(); ui.toast('已保存。');
     }).catch(fail);
   });
   $('#t-batch').addEventListener('click', function () {
-    ui.prompt('批量贴上教师：一行一个，格式「邮箱,姓名」。\n例：\nteacher01@学校网域,测试甲\n已经有的会更新姓名。\n有一行不对就全部不导入，请改好再贴。',
+    ui.prompt('批量贴上教师：一行一个邮箱。姓名从学校通讯录取；通讯录查不到的人，写成「邮箱,姓名」。\n例：\nteacher01@学校网域\nteacher02@学校网域,测试乙\n已经有的会更新姓名。\n有一行不对就全部不导入，请改好再贴。',
       { multiline: true, required: true, max: 200000, okText: '导入' }).then(function (text) {
       if (text == null) return;
       App.api('adminBatchTeachers', text).then(function (r) {
         setLists(r.lists);
-        batchReport('教师批量导入', r.ok ? ['新增 ' + r.added, '更新姓名 ' + r.updated, '没变 ' + r.same] : null, r.errors);
+        batchReport('教师批量导入', r.ok ? ['新增 ' + r.added, '更新姓名 ' + r.updated, '没变 ' + r.same, r.fromDirectory + ' 人的姓名从通讯录取'] : null, r.errors);
       }).catch(fail);
     });
   });
@@ -364,26 +388,38 @@
   }
 
   function renderAdmins() {
+    var active = lists.admins.filter(function (a) { return a.status !== '停用'; }).length;
     $('#admins-table tbody').innerHTML = lists.admins.map(function (a) {
+      var off = a.status === '停用';
+      var op = off
+        ? '<button class="btn small" type="button" data-st="0" data-email="' + esc(a.email) + '" data-old="停用">改回</button>'
+        : a.isMe ? '<span class="muted">不能停用自己</span>'
+        : active <= 1 ? '<span class="muted">最后一位</span>'
+        : '<button class="btn small danger" type="button" data-st="1" data-email="' + esc(a.email) + '" data-old="">停用</button>';
       return '<tr><td data-label="邮箱">' + esc(a.email) + (a.isMe ? ' <span class="muted">（你）</span>' : '') + '</td>' +
-        '<td data-label="姓名">' + esc(a.name) + '</td><td data-label="加入" class="mono">' + esc(a.added) + '</td>' +
-        '<td>' + (a.isMe || lists.admins.length <= 1 ? '<span class="muted">不能移除</span>' :
-          '<button class="btn small danger" type="button" data-rm="' + esc(a.email) + '">移除</button>') + '</td></tr>';
+        '<td data-label="姓名">' + esc(a.name) + '</td>' +
+        '<td data-label="状态">' + (off ? '<span class="badge s-已撤回">停用</span>' : '<span class="badge s-有效">管理员</span>') + '</td>' +
+        '<td data-label="加入" class="mono">' + esc(a.added) + '</td><td>' + op + '</td></tr>';
     }).join('');
     $('#bootstrap-note').textContent = lists.bootstrap ? 'BOOTSTRAP_ADMIN（Script Properties）：' + lists.bootstrap + '，不论名单都算管理员。' : '';
-    $all('#admins-table [data-rm]').forEach(function (b) {
+    $all('#admins-table [data-st]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var email = b.getAttribute('data-rm');
-        ui.confirm('移除管理员 ' + email + '？\n同时会移除他在照片根文件夹的查看者权限。', '移除', true).then(function (ok) {
+        var email = b.getAttribute('data-email'), disable = b.getAttribute('data-st') === '1', old = b.getAttribute('data-old');
+        var ask = disable
+          ? ui.confirm('停用管理员 ' + email + '？\n停用后他打不开管理页面，并移除他在照片根文件夹的查看者权限。之后可以按「改回」。', '停用', true)
+          : Promise.resolve(true);
+        ask.then(function (ok) {
           if (!ok) return;
-          App.api('adminRemoveAdmin', email).then(function (r) { setLists(r.lists); ui.toast('已移除。Drive：' + r.drive.note, !r.drive.ok); }).catch(fail);
+          App.api('adminSetAdminStatus', email, disable, old).then(function (r) {
+            setLists(r.lists); ui.toast((disable ? '已停用。' : '已改回管理员。') + 'Drive：' + r.drive.note, !r.drive.ok);
+          }).catch(fail);
         });
       });
     });
   }
   $('#a-add').addEventListener('click', function () {
     App.api('adminAddAdmin', $('#a-email').value, $('#a-name').value).then(function (r) {
-      setLists(r.lists); $('#a-email').value = ''; $('#a-name').value = '';
+      setLists(r.lists); adminName.reset();
       ui.toast('已新增管理员。Drive：' + r.drive.note, !r.drive.ok);
     }).catch(fail);
   });

@@ -15,7 +15,8 @@ const SHEETS = {
   },
   UNITS: { name: '班级学会', headers: ['名称', '类型', '启用'] },
   TEACHERS: { name: '教师', headers: ['邮箱', '姓名', '来源', '加入时间'] },
-  ADMINS: { name: '管理员', headers: ['邮箱', '姓名', '加入时间'] },
+  // 状态：空白 = 管理员，「停用」= 不是管理员（不删除，lang-apps-script 第 9 节，维护者定 2026-12-18）。autoAdd 的标题旧表没有时自动补，不用重跑 setup()
+  ADMINS: { name: '管理员', headers: ['邮箱', '姓名', '加入时间', '状态', '更新时间'], autoAdd: ['状态', '更新时间'] },
   LOGS: { name: '操作日志', headers: ['时间', '操作者', '动作', '编号', '详情'] }
 };
 
@@ -52,6 +53,14 @@ function readTable_(def) {
   const header = (values[0] || []).map(function (h) { return String(h).trim(); });
   const cols = {};
   header.forEach(function (h, i) { if (h && cols[h] == null) cols[h] = i; });
+  (def.autoAdd || []).forEach(function (h) {
+    if (cols[h] != null) return;   // 只补不改：加在最后一栏后面
+    const at = Math.max(header.length, sh.getLastColumn ? sh.getLastColumn() : 0) + 1;
+    sh.getRange(1, at).setValue(h);
+    cols[h] = at - 1;
+    header[at - 1] = h;
+    values.forEach(function (line, i) { if (i > 0) line[at - 1] = ''; });
+  });
   def.headers.forEach(function (h) {
     if (cols[h] == null) throw userError_('工作表「' + def.name + '」缺少标题「' + h + '」。请：执行一次 setup() 补上。');
   });

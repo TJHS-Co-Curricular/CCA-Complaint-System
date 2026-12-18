@@ -47,7 +47,18 @@ test('顶部导航列：一排链接「提交投诉 · 我的投诉 · 管理」
     const bar = h.match(/<header class="appbar[\s\S]*?<\/header>/)[0];
     assert.doesNotMatch(bar, /_blank/, '同一个分页打开');
     assert.doesNotMatch(bar, /⚙/, '不用 ⚙ 小按钮');
-    assert.match(h, /<span class="who">teacher1@school\.test<\/span><span class="ver">v9\.9\.9<\/span>/, '右边账号、版本');
+    assert.match(bar, /<span class="acct"><span class="ver">v9\.9\.9<\/span><\/span>/, '右边只有版本（名字放页脚，维护者定 2026-12-17）');
+    assert.doesNotMatch(bar, /teacher1@school\.test|测试老师甲/, '顶栏不放名字');
+  });
+});
+
+// lang-apps-script 第 8 节（维护者定 2026-12-17）：每个页面的页脚「登入者：姓名(电邮)」在 © 那一行上面
+test('用户名：每个页面的页脚先「登入者：姓名(电邮)」，再 ©；名字经过转义；没有邮箱就不显示', () => {
+  PAGES.forEach((p) => {
+    const foot = render(p).match(/<footer class="foot">[\s\S]*?<\/footer>/)[0];
+    assert.match(foot, /^<footer class="foot"><span class="who">登入者：<span id="who">测试老师甲\(teacher1@school\.test\)<\/span><\/span><span class="copy">© 2026 /, p);
+    assert.doesNotMatch(render(p, { me: '' }).match(/<footer[\s\S]*?<\/footer>/)[0], /登入者/, p + ' 没有邮箱不显示');
+    assert.match(render(p, { me: '<b>x</b>(a@b.c)' }), /登入者：<span id="who">&lt;b&gt;x&lt;\/b&gt;\(a@b\.c\)</, p + ' 转义');
   });
 });
 

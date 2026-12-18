@@ -21,12 +21,12 @@
     var nameEl = $('#f-name');
     nameEl.value = b.name || '';
     nameEl.maxLength = b.limits.name;
-    if (b.nameKnown) nameEl.readOnly = true;
-    else {
-      // 名单上没有：从学校通讯录带出的名字可以改；查不到就自己填
-      $('#name-hint').textContent = b.nameFromDirectory
-        ? '已从学校的 Google 通讯录带出，不对可以直接改。提交后会记住，下次自动带出。'
-        : '系统里还没有你的姓名，请填写。下次会自动带出。';
+    // 姓名从学校通讯录（或教师名单）取，查得到就固定；都查不到才让老师手填（维护者定 2026-12-18）
+    if (b.nameKnown) {
+      nameEl.readOnly = true;
+      if (b.nameFromDirectory) { $('#name-hint').textContent = '姓名来自学校 Google 通讯录。'; $('#name-hint').classList.remove('hidden'); }
+    } else {
+      $('#name-hint').textContent = '通讯录查不到你的姓名，请手填。提交后会记住，下次自动带出。';
       $('#name-hint').classList.remove('hidden');
     }
     $('#content-max').textContent = b.limits.content;

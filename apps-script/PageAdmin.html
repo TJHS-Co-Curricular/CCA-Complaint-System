@@ -16,7 +16,7 @@
       <a href="<?= appUrl ?>?page=admin" target="_top" id="admin-link" class="on" aria-current="page">管理</a>
     </nav>
     <span class="sp"></span>
-    <span class="acct"><span class="who"><?= who ?></span><span class="ver">v<?= appVersion ?></span></span>
+    <span class="acct"><span class="ver">v<?= appVersion ?></span></span>
     <button class="hd" id="themeBtn" type="button" title="外观（按一下切换 自动 / 亮 / 暗）">🌓 自动</button>
   </header>
   <!-- 管理页里面的分页 -->
@@ -98,13 +98,14 @@
       </div>
       <div class="card">
         <h2>教师</h2>
-        <p class="hint">用来自动带出投诉者姓名。名单上没有的老师，第一次提交时记进来：用学校 Google 通讯录带出的名字（来源 = Google通讯录），或老师自己填 / 改过的名字（来源 = 自填）。被 BLOCKED_EMAIL_REGEX 挡住的账号不能加。</p>
+        <p class="hint">姓名一律按邮箱从学校 Google 通讯录取（来源 = Google通讯录）；通讯录查不到的才手填（来源 = 管理员 / 批量 / 自填）。老师第一次提交时自动记进来。被 BLOCKED_EMAIL_REGEX 挡住的账号不能加。</p>
         <div class="row">
-          <div><input type="email" id="t-email" placeholder="邮箱"></div>
-          <div><input type="text" id="t-name" placeholder="姓名" maxlength="50"></div>
-          <div class="shrink"><button class="btn primary" id="t-save" type="button">新增 / 修改</button></div>
+          <div><input type="email" id="t-email" placeholder="邮箱（打完自动查姓名）"></div>
+          <div class="hidden" id="t-name-box"><input type="text" id="t-name" placeholder="通讯录查不到，请手填姓名" maxlength="50"></div>
+          <div class="shrink"><button class="btn primary" id="t-save" type="button">新增 / 更新</button></div>
           <div class="shrink"><button class="btn" id="t-batch" type="button">批量贴上</button></div>
         </div>
+        <div class="hint" id="t-found"></div>
         <div class="row" style="margin-top:8px"><div><input type="search" id="t-filter" placeholder="搜索邮箱或姓名"></div></div>
         <table class="grid" id="teachers-table" style="margin-top:8px">
           <thead><tr><th>邮箱</th><th>姓名</th><th>来源</th><th>加入</th><th>操作</th></tr></thead><tbody></tbody>
@@ -112,14 +113,15 @@
       </div>
       <div class="card">
         <h2>管理员</h2>
-        <p class="hint">新增时自动加成照片根文件夹的「查看者」，移除时一并移除（不发通知信）。不能移除自己，也不能移除最后一位。</p>
+        <p class="hint">只填邮箱，姓名从学校 Google 通讯录取。新增时自动加成照片根文件夹的「查看者」（不发通知信）。不要的人按「停用」（不删除，之后可以改回），停用时一并移除查看者权限。不能停用自己，也不能停用最后一位。</p>
         <div class="row">
-          <div><input type="email" id="a-email" placeholder="邮箱"></div>
-          <div><input type="text" id="a-name" placeholder="姓名" maxlength="50"></div>
+          <div><input type="email" id="a-email" placeholder="邮箱（打完自动查姓名）"></div>
+          <div class="hidden" id="a-name-box"><input type="text" id="a-name" placeholder="通讯录查不到，请手填姓名" maxlength="50"></div>
           <div class="shrink"><button class="btn primary" id="a-add" type="button">新增管理员</button></div>
         </div>
+        <div class="hint" id="a-found"></div>
         <table class="grid" id="admins-table" style="margin-top:8px">
-          <thead><tr><th>邮箱</th><th>姓名</th><th>加入</th><th>操作</th></tr></thead><tbody></tbody>
+          <thead><tr><th>邮箱</th><th>姓名</th><th>状态</th><th>加入</th><th>操作</th></tr></thead><tbody></tbody>
         </table>
         <p class="hint" id="bootstrap-note"></p>
       </div>
@@ -159,7 +161,7 @@
     </section>
   </main>
 
-  <footer class="foot">© <?= year ?> 循人中学 · <?= appName ?> · v<?= appVersion ?></footer>
+  <footer class="foot"><? if (me) { ?><span class="who">登入者：<span id="who"><?= me ?></span></span><? } ?><span class="copy">© <?= year ?> 循人中学 · <?= appName ?> · v<?= appVersion ?></span></footer>
 
   <?!= include_('JsCommon') ?>
   <?!= include_('JsAdmin') ?>

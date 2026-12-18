@@ -62,7 +62,6 @@ h3 { font-size: 1rem; }
 .appbar .links a.on { color: var(--bar-on); font-weight: 700; border-bottom-color: var(--bar-gold); }
 .appbar .sp { flex: 1; }
 .appbar .acct { display: flex; align-items: center; gap: 8px; color: var(--bar-muted); font-size: 12px; min-width: 0; }
-.appbar .acct .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
 .appbar .acct .ver { font-family: var(--mono); }
 .appbar .hd { align-self: center; color: var(--bar-text); background: transparent; border: 1px solid rgba(255,255,255,.22); border-radius: 6px; padding: 2px 9px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
 .appbar .hd:hover { color: var(--bar-on); border-color: rgba(255,255,255,.45); }
@@ -208,5 +207,7 @@ dl.kv dd { margin: 0; word-break: break-word; }
 .success .big { font-size: 1.6rem; font-weight: 700; color: var(--good); margin: 8px 0; font-family: var(--mono); }
 
 footer.foot { color: var(--muted); font-size: .8rem; text-align: center; padding: 24px 12px 32px; }
+footer.foot .who, footer.foot .copy { display: block; }
+footer.foot .who { margin-bottom: 2px; overflow-wrap: anywhere; }
 @media print { .noprint, .appbar, footer.foot { display: none !important; } }
 </style>

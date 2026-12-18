@@ -15,7 +15,7 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
 /** 装好的系统：setup() 跑过，有两个班级学会、一位登记的老师 */
 function env() {
   const g = fakeGoogle();
-  const { get } = load(g.stubs);
+  const { ctx, get } = load(g.stubs);
   const as = (email, fn) => { g.setMe(email); return fn(); };
   as(DEPLOYER, () => get('setup')());
   as(BOSS, () => {
@@ -24,7 +24,9 @@ function env() {
     get('adminSaveTeacher')(T1, '测试老师甲');
   });
   const sheet = (n) => g.ss.getSheetByName(n);
-  return { g, get, as, sheet };
+  // 装的时候查过通讯录（查不到也会快取 6 小时）：清掉，测试从头算
+  g.cache._map.clear(); g.dir.calls = 0;
+  return { g, ctx, get, as, sheet };
 }
 
 let tokenSeq = 0;
@@ -206,57 +208,190 @@ test('批量贴上：全部对才写，已有的跳过 / 更新', () => {
 /* 学校通讯录带出姓名（维护者定 2026-12-17：自动带出，老师可以改） */
 const T3 = 'teacher03@school.test';
 
-test('通讯录：名单上没有的老师，打开时带出 Google 上的名字，可以改（不锁）', () => {
+// 姓名一律从通讯录取，查得到就固定；查不到用名单；都没有才手填（lang-apps-script 第 8 节，维护者定 2026-12-18，取代 2026-12-17 的「可以改」）
+test('通讯录：查得到 → 姓名固定（老师不能改），只查一次', () => {
   const e = env();
   e.g.dir.people[T3] = 'Test Teacher Three';
   e.g.dir.people['teacher033@school.test'] = '别人';   // 邮箱只是相像的不算
   const b = plain(e.as(T3, () => e.get('getTeacherBootstrap')()));
   assert.equal(b.name, 'Test Teacher Three');
-  assert.equal(b.nameKnown, false, '不锁，老师可以改');
+  assert.equal(b.nameKnown, true, '固定');
   assert.equal(b.nameFromDirectory, true);
   e.as(T3, () => e.get('getTeacherBootstrap')());
   assert.equal(e.g.dir.calls, 1, '查过就缓存，不再查');
 });
 
-test('通讯录：照带出的名字提交 → 教师表来源 = Google通讯录；之后从名单带出、锁住', () => {
-  const e = env();
-  e.g.dir.people[T3] = 'Test Teacher Three';
-  e.as(T3, () => e.get('getTeacherBootstrap')());
-  submit(e, T3, { name: 'Test Teacher Three' });
-  const t = e.sheet('教师').objects().find((x) => x['邮箱'] === T3);
-  assert.equal(t['姓名'], 'Test Teacher Three');
-  assert.equal(t['来源'], 'Google通讯录');
-  assert.ok(e.sheet('操作日志').objects().some((r) => String(r['详情']).includes('通讯录姓名')));
-  const b = plain(e.as(T3, () => e.get('getTeacherBootstrap')()));
-  assert.equal(b.nameKnown, true);
-  assert.equal(b.nameFromDirectory, false);
-});
-
-test('通讯录：老师把带出的名字改掉再提交 → 用改过的，来源 = 自填', () => {
+test('通讯录：网页送来别的名字也不理，用通讯录的；教师表来源 = Google通讯录', () => {
   const e = env();
   e.g.dir.people[T3] = 'Test Teacher Three';
   submit(e, T3, { name: '测试老师丙' });
   const t = e.sheet('教师').objects().find((x) => x['邮箱'] === T3);
-  assert.equal(t['姓名'], '测试老师丙');
-  assert.equal(t['来源'], '自填');
-  assert.equal(e.sheet('投诉记录').objects()[0]['投诉者姓名'], '测试老师丙');
+  assert.equal(t['姓名'], 'Test Teacher Three');
+  assert.equal(t['来源'], 'Google通讯录');
+  assert.equal(e.sheet('投诉记录').objects()[0]['投诉者姓名'], 'Test Teacher Three');
+  assert.ok(e.sheet('操作日志').objects().some((r) => String(r['详情']).includes('通讯录姓名')));
 });
 
-test('通讯录：查不到或出错 → 空白让老师自己填，照样能提交', () => {
+test('通讯录：名单上已有的老师，以通讯录为准；提交时名单顺便更新，日志有旧值 → 新值', () => {
   const e = env();
-  let b = plain(e.as(T2, () => e.get('getTeacherBootstrap')()));
+  e.g.dir.people[T1] = 'Teacher One';
+  const b = plain(e.as(T1, () => e.get('getTeacherBootstrap')()));
+  assert.equal(b.name, 'Teacher One');
+  submit(e, T1);
+  assert.equal(e.sheet('教师').objects().find((x) => x['邮箱'] === T1)['姓名'], 'Teacher One');
+  assert.equal(e.sheet('投诉记录').objects()[0]['投诉者姓名'], 'Teacher One');
+  assert.ok(e.sheet('操作日志').objects().some((r) => String(r['详情']).includes('测试老师甲 → Teacher One')));
+});
+
+test('通讯录：查不到用名单的姓名（固定）；名单也没有才让老师手填，照样能提交', () => {
+  const e = env();
+  let b = plain(e.as(T1, () => e.get('getTeacherBootstrap')()));
+  assert.equal(b.name, '测试老师甲');
+  assert.equal(b.nameKnown, true);
+  b = plain(e.as(T2, () => e.get('getTeacherBootstrap')()));
   assert.equal(b.name, '');
-  assert.equal(b.nameFromDirectory, false);
+  assert.equal(b.nameKnown, false);
   e.g.dir.fail = true;
   b = plain(e.as(T3, () => e.get('getTeacherBootstrap')()));
   assert.equal(b.name, '');
   assert.match(submit(e, T3, { name: '测试老师丙' }).id, /-001$/);
+  assert.equal(e.sheet('教师').objects().find((x) => x['邮箱'] === T3)['来源'], '自填');
 });
 
-test('通讯录：名单上已经有的老师不查通讯录，名字照名单', () => {
+test('通讯录：快取钥匙带版本号（换版本就重新查）', () => {
   const e = env();
-  e.g.dir.people[T1] = 'Other Name';
-  const b = plain(e.as(T1, () => e.get('getTeacherBootstrap')()));
-  assert.equal(b.name, '测试老师甲');
-  assert.equal(e.g.dir.calls, 0);
+  e.g.dir.people[T3] = 'Test Teacher Three';
+  e.as(T3, () => e.get('getTeacherBootstrap')());
+  const ver = e.get('APP_VERSION');
+  assert.ok([...e.g.cache._map.keys()].some((k) => k === 'dirname:' + ver + ':' + T3), [...e.g.cache._map.keys()].join(','));
+});
+
+/* ---------- 页脚「登入者」（lang-apps-script 第 8 节，维护者定 2026-12-17） ---------- */
+
+function doGetMe(e, email, page) {
+  let me = null;
+  const out = { setTitle() { return out; }, addMetaTag() { return out; } };
+  e.ctx.HtmlService = { createTemplateFromFile() { const t = { evaluate() { me = t.me; return out; } }; return t; } };
+  e.as(email, () => e.get('doGet')({ parameter: page ? { page } : {} }));
+  return me;
+}
+
+test('用户名：doGet 把「姓名(电邮)」放进每个页面（老师页、管理页、只有管理员的说明页）', () => {
+  const e = env();
+  e.g.dir.people[T1] = 'Teacher One';
+  e.g.dir.people[BOSS] = 'Test Boss';
+  assert.equal(doGetMe(e, T1, ''), 'Teacher One(' + T1 + ')');
+  assert.equal(doGetMe(e, BOSS, 'admin'), 'Test Boss(' + BOSS + ')');
+  assert.equal(doGetMe(e, T1, 'admin'), 'Teacher One(' + T1 + ')', '说明页也有');
+  assert.equal(doGetMe(e, '', ''), '', '没有邮箱不显示');
+});
+
+test('用户名：通讯录查不到 → 名单的姓名；都没有 → 只显示电邮；通讯录出错不挡网页', () => {
+  const e = env();
+  e.g.dir.fail = true;
+  assert.equal(doGetMe(e, T1, ''), '测试老师甲(' + T1 + ')');
+  assert.equal(doGetMe(e, T2, ''), T2);
+  assert.equal(e.as(T2, () => e.get('userLabel_')(T2)), T2);
+});
+
+/* ---------- 名单：只填邮箱，姓名从通讯录取（维护者定 2026-12-18） ---------- */
+
+test('名单：打完邮箱查通讯录姓名；新增教师 / 管理员只填邮箱，姓名用通讯录的', () => {
+  const e = env();
+  e.g.dir.people['teacher05@school.test'] = 'Teacher Five';
+  e.g.dir.people['boss2@school.test'] = 'Boss Two';
+  assert.deepEqual(plain(e.as(BOSS, () => e.get('adminLookupName')('Teacher05@School.test'))), { email: 'teacher05@school.test', name: 'Teacher Five' });
+  assert.equal(plain(e.as(BOSS, () => e.get('adminLookupName')('nobody@school.test'))).name, '');
+  e.as(BOSS, () => e.get('adminSaveTeacher')('teacher05@school.test', '手打的'));
+  const t = e.sheet('教师').objects().find((x) => x['邮箱'] === 'teacher05@school.test');
+  assert.deepEqual([t['姓名'], t['来源']], ['Teacher Five', 'Google通讯录']);
+  e.as(BOSS, () => e.get('adminAddAdmin')('boss2@school.test', ''));
+  assert.equal(e.sheet('管理员').objects().find((x) => x['邮箱'] === 'boss2@school.test')['姓名'], 'Boss Two');
+});
+
+test('名单：通讯录查不到又没填姓名 → 挡下「请手填」；填了就用填的', () => {
+  const e = env();
+  assert.throws(() => e.as(BOSS, () => e.get('adminSaveTeacher')('teacher06@school.test', '')), /通讯录查不到.*请手填/);
+  assert.throws(() => e.as(BOSS, () => e.get('adminAddAdmin')('boss3@school.test', ' ')), /通讯录查不到.*请手填/);
+  e.as(BOSS, () => e.get('adminSaveTeacher')('teacher06@school.test', '测试老师己'));
+  const t = e.sheet('教师').objects().find((x) => x['邮箱'] === 'teacher06@school.test');
+  assert.deepEqual([t['姓名'], t['来源']], ['测试老师己', '管理员']);
+});
+
+test('名单：批量只贴邮箱 → 姓名从通讯录取；查不到又没写姓名的新老师整批不写', () => {
+  const e = env();
+  e.g.dir.people['teacher07@school.test'] = 'Teacher Seven';
+  let r = plain(e.as(BOSS, () => e.get('adminBatchTeachers')('teacher07@school.test\nteacher08@school.test')));
+  assert.equal(r.ok, false);
+  assert.equal(r.errors.length, 1);
+  assert.equal(r.errors[0].line, 2);
+  assert.ok(!e.sheet('教师').objects().some((x) => x['邮箱'] === 'teacher07@school.test'), '整批不写');
+  r = plain(e.as(BOSS, () => e.get('adminBatchTeachers')('teacher07@school.test,手打的\nteacher08@school.test,测试老师庚\n' + T1)));
+  assert.equal(r.ok, true);
+  assert.equal(r.fromDirectory, 1);
+  const rows = e.sheet('教师').objects();
+  assert.equal(rows.find((x) => x['邮箱'] === 'teacher07@school.test')['姓名'], 'Teacher Seven');
+  assert.equal(rows.find((x) => x['邮箱'] === 'teacher08@school.test')['姓名'], '测试老师庚');
+  assert.equal(rows.find((x) => x['邮箱'] === T1)['姓名'], '测试老师甲', '已在名单、通讯录查不到、没写姓名 → 保留原来的');
+});
+
+test('名单：批量超过 20 人改成一次读整个通讯录，不一个一个查', () => {
+  const e = env();
+  const lines = [];
+  for (let i = 10; i < 40; i++) { e.g.dir.people['teacher' + i + '@school.test'] = 'Teacher ' + i; lines.push('teacher' + i + '@school.test'); }
+  const r = plain(e.as(BOSS, () => e.get('adminBatchTeachers')(lines.join('\n'))));
+  assert.equal(r.ok, true);
+  assert.equal(r.fromDirectory, 30);
+  assert.equal(e.g.dir.calls, 0, '没有一个一个 searchDirectoryPeople');
+  assert.ok(e.g.dir.listCalls >= 1);
+});
+
+/* ---------- 管理员：停用 / 改回，不删除（lang-apps-script 第 9 节，维护者定 2026-12-18） ---------- */
+
+function twoAdmins() {
+  const e = env();
+  e.as(BOSS, () => e.get('adminAddAdmin')('boss2@school.test', '测试主任乙'));
+  return e;
+}
+
+test('管理员：停用不删除那一行；停用后马上打不开管理页面、Drive 查看者权限移除；改回就恢复', () => {
+  const e = twoAdmins();
+  e.as(BOSS, () => e.get('adminSetAdminStatus')('boss2@school.test', true, ''));
+  const row = e.sheet('管理员').objects().find((x) => x['邮箱'] === 'boss2@school.test');
+  assert.equal(row['状态'], '停用');
+  assert.throws(() => e.as('boss2@school.test', () => e.get('adminGetLists')()), /只有管理员能用/);
+  assert.ok(e.sheet('操作日志').objects().some((r) => String(r['详情']) === 'boss2@school.test：管理员 → 停用'));
+  e.as(BOSS, () => e.get('adminSetAdminStatus')('boss2@school.test', false, '停用'));
+  assert.equal(e.sheet('管理员').objects().find((x) => x['邮箱'] === 'boss2@school.test')['状态'], '');
+  assert.ok(e.as('boss2@school.test', () => e.get('adminGetLists')()));
+  assert.equal(e.sheet('管理员').objects().length, 2, '一直没有删行');
+});
+
+test('管理员：不能停用自己、不能停用最后一位；别人刚改过就挡下', () => {
+  const e = twoAdmins();
+  assert.throws(() => e.as(BOSS, () => e.get('adminSetAdminStatus')(BOSS, true, '')), /不能停用自己/);
+  e.as(BOSS, () => e.get('adminSetAdminStatus')('boss2@school.test', true, ''));
+  assert.throws(() => e.as(BOSS, () => e.get('adminSetAdminStatus')('boss2@school.test', false, '')), /刚被别人改过/);
+  const one = env();
+  one.g.setMe(BOSS);
+  assert.throws(() => one.as('boss@school.test', () => one.get('adminSetAdminStatus')(BOSS, true, '')), /不能停用自己/);
+});
+
+test('管理员：已经在名单（包括停用的）再新增 → 挡下，停用的提示「改回」', () => {
+  const e = twoAdmins();
+  assert.throws(() => e.as(BOSS, () => e.get('adminAddAdmin')('boss2@school.test', 'x')), /已经是管理员/);
+  e.as(BOSS, () => e.get('adminSetAdminStatus')('boss2@school.test', true, ''));
+  assert.throws(() => e.as(BOSS, () => e.get('adminAddAdmin')('boss2@school.test', 'x')), /停用中.*改回/);
+});
+
+test('管理员：旧的「管理员」工作表没有「状态」「更新时间」栏 → 第一次用到时自动补，不用重跑 setup()', () => {
+  const e = env();
+  const sh = e.sheet('管理员');
+  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  const keep = head.slice(0, 3);
+  sh.data.forEach((r) => { r.length = 3; });
+  assert.deepEqual(sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0], keep);
+  const l = plain(e.as(BOSS, () => e.get('adminGetLists')()));
+  assert.equal(l.admins[0].status, '');
+  assert.deepEqual(sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0], keep.concat(['状态', '更新时间']));
 });

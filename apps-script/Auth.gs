@@ -2,10 +2,15 @@
  * Auth.gs — 认人和权限检查。每个给网页调用的函数第一行都要调用 ctx_() 或 adminCtx_()。
  *  - 拿不到邮箱（不是学校账号）→ 拒绝
  *  - 符合 BLOCKED_EMAIL_REGEX 的账号 →「本系统仅供教师使用」
- *  - 管理员 = 「管理员」表里的人，或 Script Properties 的 BOOTSTRAP_ADMIN
+ *  - 管理员 = 「管理员」表里状态不是「停用」的人，或 Script Properties 的 BOOTSTRAP_ADMIN
  */
 
 let adminSetMemo_ = null;
+
+/** 挡下非管理员时的讯息（lang-apps-script 第 2 节：不叫人去名单登记） */
+const ADMIN_ONLY_MSG = '这个页面 / 动作只有管理员能用。';
+/** 管理员表「状态」栏：停用的人不算管理员（不删除那一行） */
+const ADMIN_DISABLED = '停用';
 
 function currentEmail_() {
   return normEmail_(Session.getActiveUser().getEmail());
@@ -14,7 +19,7 @@ function currentEmail_() {
 /** 一般使用者的检查（老师页面的所有函数用）。 */
 function ctx_() {
   const email = currentEmail_();
-  if (!email) throw userError_('无法识别你的账号。请用学校的 Google 账号登录后再打开。');
+  if (!email) throw userError_('请先用学校 Google 账号登入。');
   const settings = getSettings_();
   if (isBlockedEmail_(email, settings.BLOCKED_EMAIL_REGEX, defaultBlockedRegex_())) throw userError_(BLOCKED_MSG);
   return { email: email, settings: settings, isAdmin: isAdmin_(email) };
@@ -23,7 +28,7 @@ function ctx_() {
 /** 管理员的检查（Admin 页面的所有函数用）。 */
 function adminCtx_() {
   const c = ctx_();
-  if (!c.isAdmin) throw userError_('没有权限。');
+  if (!c.isAdmin) throw userError_(ADMIN_ONLY_MSG);
   return c;
 }
 
@@ -35,7 +40,7 @@ function adminSet_() {
   try {
     readTable_(SHEETS.ADMINS).rows.forEach(function (r) {
       const e = normEmail_(r['邮箱']);
-      if (e) set[e] = true;
+      if (e && String(r['状态'] || '').trim() !== ADMIN_DISABLED) set[e] = true;   // 「停用」的不算
     });
   } catch (e) {
     // 数据库还没设好时，只有 BOOTSTRAP_ADMIN 算管理员

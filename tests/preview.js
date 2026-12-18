@@ -69,12 +69,12 @@ function page(query) {
   let file = admin ? 'PageAdmin.html' : 'PageTeacher.html';
   let message = '';
   try { as(user, () => get('ctx_')()); } catch (e) { file = 'PageNoAccess.html'; message = e.message; }
-  if (admin && file !== 'PageNoAccess.html' && !as(user, () => get('isAdmin_')(user))) { file = 'PageNoAccess.html'; message = '没有权限。'; }
+  if (admin && file !== 'PageNoAccess.html' && !as(user, () => get('isAdmin_')(user))) { file = 'PageNoAccess.html'; message = get('ADMIN_ONLY_MSG'); }
   const noAccess = file === 'PageNoAccess.html';
   const view = noAccess ? 'noaccess' : admin ? 'admin' : 'teacher';
   const isAdmin = !noAccess && as(user, () => get('isAdmin_')(user));
   return render(file, { appUrl: '/', message, appVersion: get('APP_VERSION'), year: new Date().getFullYear(),
-    who: noAccess ? '' : user, isAdmin, tab: get('pageTab_')(view, query.get('tab')) }).replace('</head>', VIEWPORT + STUB + '</head>');
+    me: as(user, () => get('userLabel_')(user)), isAdmin, tab: get('pageTab_')(view, query.get('tab')) }).replace('</head>', VIEWPORT + STUB + '</head>');
 }
 
 http.createServer((req, res) => {

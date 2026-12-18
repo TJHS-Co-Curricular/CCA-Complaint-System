@@ -1,9 +1,11 @@
 /**
  * Lists.gs — 名单管理（管理员）：班级学会、教师、管理员。
  *  - 班级学会：新增、改名、停用 / 启用、批量贴上（一行「名称,类型」）。停用的不出现在下拉选单，旧记录保留。
- *  - 教师：新增 / 修改、批量贴上（一行「邮箱,姓名」）。被 BLOCKED_EMAIL_REGEX 挡住的账号不能加。
+ *  - 教师：新增 / 更新、批量贴上（一行「邮箱」或「邮箱,姓名」）。被 BLOCKED_EMAIL_REGEX 挡住的账号不能加。
+ *  - 姓名一律按邮箱从学校通讯录取，查不到才用管理员手填的（lang-apps-script 第 8 节，维护者定 2026-12-18）。
  *  - 批量贴上：有一行不对就整批不写（全局规范「整批写或整批不写」，维护者定 2026-12-14），回传每行的原因。
- *  - 管理员：新增、移除（不能移除自己、不能移除最后一位）。同时同步照片根文件夹的 Drive 查看者权限。
+ *  - 管理员：新增、停用 / 改回（不删除；不能停用自己、不能停用最后一位；别人刚改过就挡下）。
+ *    同时同步照片根文件夹的 Drive 查看者权限（lang-apps-script 第 9 节，维护者定 2026-12-18）。
  */
 
 function listsView_(me) {
@@ -15,10 +17,26 @@ function listsView_(me) {
       return { email: String(t['邮箱']), name: String(t['姓名']), source: String(t['来源'] || ''), added: fmtDate_(t['加入时间']) };
     }).sort(function (a, b) { return a.email.localeCompare(b.email); }),
     admins: readTable_(SHEETS.ADMINS).rows.map(function (a) {
-      return { email: String(a['邮箱']), name: String(a['姓名']), added: fmtDate_(a['加入时间']), isMe: normEmail_(a['邮箱']) === me };
+      return {
+        email: String(a['邮箱']), name: String(a['姓名']), added: fmtDate_(a['加入时间']),
+        status: adminStatus_(a), updated: fmtTime_(a['更新时间']), isMe: normEmail_(a['邮箱']) === me
+      };
     }),
     bootstrap: normEmail_(PropertiesService.getScriptProperties().getProperty('BOOTSTRAP_ADMIN'))
   };
+}
+
+/** 管理员那一行的状态：'' = 管理员，「停用」= 不是管理员 */
+function adminStatus_(row) {
+  return String(row['状态'] || '').trim() === ADMIN_DISABLED ? ADMIN_DISABLED : '';
+}
+
+/** 姓名：通讯录查得到用通讯录的；查不到才用管理员手填的，没填就挡下。回传 { name, fromDirectory } */
+function pickName_(email, typed) {
+  const dir = directoryName_(email);
+  if (dir) return { name: dir, fromDirectory: true };
+  if (!String(typed || '').trim()) throw userError_('通讯录查不到 ' + email + ' 的姓名，请手填。');
+  return { name: cleanText_(typed, LIMITS.NAME, '姓名', true), fromDirectory: false };
 }
 
 function findUnit_(t, type, name) {
@@ -99,88 +117,123 @@ function adminBatchUnits(text) {
   });
 }
 
-/** 新增或修改一位教师。 */
+/** 打完邮箱就查通讯录的姓名，给管理员核对（查不到回 ''，网页就让管理员手填）。 */
+function adminLookupName(email) {
+  adminCtx_();
+  const e = normEmail_(email);
+  if (!isValidEmail_(e)) throw userError_('邮箱格式不对。');
+  return { email: e, name: directoryName_(e) };
+}
+
+/** 新增或更新一位教师：姓名从通讯录取，查不到才用 name。 */
 function adminSaveTeacher(email, name) {
   const c = adminCtx_();
   const e = normEmail_(email);
   if (!isValidEmail_(e)) throw userError_('邮箱格式不对。');
   if (isBlockedEmail_(e, c.settings.BLOCKED_EMAIL_REGEX, defaultBlockedRegex_())) throw userError_('这个账号被 BLOCKED_EMAIL_REGEX 挡住，不能加进教师名单。');
-  const n = cleanText_(name, LIMITS.NAME, '姓名', true);
+  const pick = pickName_(e, name);
+  const n = pick.name, src = pick.fromDirectory ? NAME_SOURCE.DIRECTORY : '管理员';
   return withLock_(function () {
     const t = readTable_(SHEETS.TEACHERS);
     const r = t.rows.filter(function (x) { return normEmail_(x['邮箱']) === e; })[0];
     if (r) {
       const old = String(r['姓名']);
       r['姓名'] = n;
-      r['来源'] = '管理员';
+      r['来源'] = src;
       updateRow_(t, r);
       log_(c.email, '名单·教师', '', '修改 ' + e + '：' + old + ' → ' + n);
     } else {
-      appendRows_(t, [{ '邮箱': e, '姓名': n, '来源': '管理员', '加入时间': new Date() }]);
+      appendRows_(t, [{ '邮箱': e, '姓名': n, '来源': src, '加入时间': new Date() }]);
       log_(c.email, '名单·教师', '', '新增 ' + e + '（' + n + '）');
     }
     return listsView_(c.email);
   });
 }
 
-/** 批量贴上教师：已有的更新姓名。有一行不对就整批不写，回传 { ok:false, errors }。 */
+/**
+ * 批量贴上教师：姓名从通讯录取（人多时一次读整个通讯录），查不到用贴上的姓名；
+ * 通讯录读不到、也没写姓名的：已经在名单的保留原来的姓名，新的人整批挡下。有一行不对就整批不写，回传 { ok:false, errors }。
+ */
 function adminBatchTeachers(text) {
   const c = adminCtx_();
   const p = parseTeacherBatch_(text, c.settings.BLOCKED_EMAIL_REGEX, defaultBlockedRegex_());
   if (p.errors.length) return { ok: false, errors: p.errors, lists: listsView_(c.email) };
+  const dir = directoryNames_(p.items.map(function (it) { return it.email; }));
   return withLock_(function () {
     const t = readTable_(SHEETS.TEACHERS);
+    const byEmail = {};
+    t.rows.forEach(function (x) { byEmail[normEmail_(x['邮箱'])] = x; });
+    const errors = [];
+    p.items.forEach(function (it) {
+      if (!dir[it.email] && !it.name && !byEmail[it.email]) errors.push({ line: it.line, text: it.text, reason: '通讯录查不到姓名，请写成「邮箱,姓名」' });
+    });
+    if (errors.length) return { ok: false, errors: errors, lists: listsView_(c.email) };
     const now = new Date();
     const add = [];
-    let updated = 0, same = 0;
+    let updated = 0, same = 0, fromDir = 0;
     p.items.forEach(function (it) {
-      const r = t.rows.filter(function (x) { return normEmail_(x['邮箱']) === it.email; })[0];
-      if (!r) add.push({ '邮箱': it.email, '姓名': it.name, '来源': '批量', '加入时间': now });
-      else if (String(r['姓名']) !== it.name) { r['姓名'] = it.name; r['来源'] = '批量'; updateRow_(t, r); updated++; }
+      const r = byEmail[it.email];
+      const n = dir[it.email] || it.name || String(r ? r['姓名'] : '');
+      const src = dir[it.email] ? NAME_SOURCE.DIRECTORY : '批量';
+      if (dir[it.email]) fromDir++;
+      if (!r) add.push({ '邮箱': it.email, '姓名': n, '来源': src, '加入时间': now });
+      else if (String(r['姓名']) !== n) { r['姓名'] = n; r['来源'] = src; updateRow_(t, r); updated++; }
       else same++;
     });
     appendRows_(t, add);
-    log_(c.email, '名单·教师', '', '批量：新增 ' + add.length + '，改姓名 ' + updated + '，没变 ' + same);
-    return { ok: true, lists: listsView_(c.email), added: add.length, updated: updated, same: same, errors: [] };
+    log_(c.email, '名单·教师', '', '批量：新增 ' + add.length + '，改姓名 ' + updated + '，没变 ' + same + '（' + fromDir + ' 人从通讯录取姓名）');
+    return { ok: true, lists: listsView_(c.email), added: add.length, updated: updated, same: same, fromDirectory: fromDir, errors: [] };
   });
 }
 
-/** 新增管理员，并把他加成照片根文件夹的查看者（不发通知信）。 */
+/** 新增管理员（姓名从通讯录取，查不到才用 name），并把他加成照片根文件夹的查看者（不发通知信）。 */
 function adminAddAdmin(email, name) {
   const c = adminCtx_();
   const e = normEmail_(email);
   if (!isValidEmail_(e)) throw userError_('邮箱格式不对。');
   if (isBlockedEmail_(e, c.settings.BLOCKED_EMAIL_REGEX, defaultBlockedRegex_())) throw userError_('这个账号被 BLOCKED_EMAIL_REGEX 挡住，不能当管理员。');
-  const n = cleanText_(name, LIMITS.NAME, '姓名', true);
+  const n = pickName_(e, name).name;
   return withLock_(function () {
     const t = readTable_(SHEETS.ADMINS);
-    if (t.rows.some(function (x) { return normEmail_(x['邮箱']) === e; })) throw userError_(e + ' 已经是管理员。');
-    appendRows_(t, [{ '邮箱': e, '姓名': n, '加入时间': new Date() }]);
+    const old = t.rows.filter(function (x) { return normEmail_(x['邮箱']) === e; })[0];
+    if (old && adminStatus_(old) === ADMIN_DISABLED) throw userError_(e + ' 已经在名单里（停用中），请在上面按「改回」。');
+    if (old) throw userError_(e + ' 已经是管理员。');
+    const now = new Date();
+    appendRows_(t, [{ '邮箱': e, '姓名': n, '加入时间': now, '状态': '', '更新时间': now }]);
     adminSetMemo_ = null;
-    log_(c.email, '名单·管理员', '', '新增 ' + e + '（' + n + '）');
+    log_(c.email, '名单·管理员', '', '新增管理员 ' + e + '（' + n + '）');
     const g = grantViewer_(c.settings.ROOT_FOLDER_ID, e);
     log_(c.email, 'Drive权限', '', e + '：' + g.note);
     return { lists: listsView_(c.email), drive: g };
   });
 }
 
-/** 移除管理员（不能移除自己、不能移除最后一位），同时移除他的 Drive 查看者权限。 */
-function adminRemoveAdmin(email) {
+/**
+ * 停用 / 改回一位管理员（不删除那一行）。oldStatus = 网页打开时看到的状态（'' 或「停用」），和现在不同就挡下（别人刚改过）。
+ * 不能停用自己、不能停用最后一位；停用时移除 Drive 查看者权限，改回时加回去。
+ */
+function adminSetAdminStatus(email, disable, oldStatus) {
   const c = adminCtx_();
   const e = normEmail_(email);
-  if (e === c.email) throw userError_('不能移除自己。');
+  const want = disable ? ADMIN_DISABLED : '';
+  if (disable && e === c.email) throw userError_('不能停用自己。');
   return withLock_(function () {
     const t = readTable_(SHEETS.ADMINS);
     const r = t.rows.filter(function (x) { return normEmail_(x['邮箱']) === e; })[0];
     if (!r) throw userError_('找不到这位管理员。');
-    if (t.rows.length <= 1) throw userError_('不能移除最后一位管理员。');
-    t.sheet.deleteRow(r._row);   // 管理员名单不是投诉记录，可以真正删除这一行
+    const now0 = adminStatus_(r);
+    if (now0 !== String(oldStatus || '')) throw userError_(e + ' 刚被别人改过（现在是「' + (now0 || '管理员') + '」），请重新整理网页再试。');
+    if (now0 === want) return { lists: listsView_(c.email), drive: { ok: true, note: '没有变' } };
+    if (disable && t.rows.filter(function (x) { return adminStatus_(x) !== ADMIN_DISABLED; }).length <= 1) throw userError_('不能停用最后一位管理员。');
+    r['状态'] = want;
+    r['更新时间'] = new Date();
+    updateRow_(t, r);
     adminSetMemo_ = null;
-    log_(c.email, '名单·管理员', '', '移除 ' + e);
+    log_(c.email, '名单·管理员', '', e + '：' + (now0 || '管理员') + ' → ' + (want || '管理员'));
     const boot = normEmail_(PropertiesService.getScriptProperties().getProperty('BOOTSTRAP_ADMIN'));
     let g;
-    if (boot === e) g = { ok: true, note: '他是 BOOTSTRAP_ADMIN，仍然算管理员，Drive 权限保留。要彻底移除，请在 Script Properties 删掉 BOOTSTRAP_ADMIN' };
-    else g = revokeViewer_(c.settings.ROOT_FOLDER_ID, e);
+    if (disable && boot === e) g = { ok: true, note: '他是 BOOTSTRAP_ADMIN，仍然算管理员，Drive 权限保留。要彻底停用，请在 Script Properties 删掉 BOOTSTRAP_ADMIN' };
+    else g = disable ? revokeViewer_(c.settings.ROOT_FOLDER_ID, e) : grantViewer_(c.settings.ROOT_FOLDER_ID, e);
     log_(c.email, 'Drive权限', '', e + '：' + g.note);
     return { lists: listsView_(c.email), drive: g };
   });

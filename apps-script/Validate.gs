@@ -256,7 +256,7 @@ function parseUnitBatch_(text) {
   return { items: items, errors: errors };
 }
 
-/** 教师批量：一行一个「邮箱,姓名」。被挡的账号（blockedPattern）列为错误。 */
+/** 教师批量：一行一个「邮箱」或「邮箱,姓名」（姓名只在通讯录查不到时用）。被挡的账号（blockedPattern）列为错误。 */
 function parseTeacherBatch_(text, blockedPattern, fallbackPattern) {
   const lines = String(text || '').split(/\r\n?|\n/);
   const items = [], errors = [], seen = {};
@@ -265,17 +265,16 @@ function parseTeacherBatch_(text, blockedPattern, fallbackPattern) {
     const line = raw.trim();
     if (!line) return;
     const p = splitBatchLine_(line);
+    // 姓名可以不写：储存时从通讯录取，通讯录查不到才用这里写的（lang-apps-script 第 8 节，维护者定 2026-12-18）
     const email = normEmail_(p[0]), name = p[1] || '';
     let reason = '';
-    if (p.length < 2) reason = '格式要写「邮箱,姓名」';
-    else if (!isValidEmail_(email)) reason = '邮箱格式不对';
-    else if (!name) reason = '姓名空白';
+    if (!isValidEmail_(email)) reason = '邮箱格式不对';
     else if (name.length > LIMITS.NAME) reason = '姓名太长';
     else if (isBlockedEmail_(email, blockedPattern, fallbackPattern)) reason = '这个账号被 BLOCKED_EMAIL_REGEX 挡住，不能加进教师名单';
     else if (seen[email]) reason = '和前面的行重复';
     if (reason) { errors.push({ line: i + 1, text: line, reason: reason }); return; }
     seen[email] = true;
-    items.push({ email: email, name: name });
+    items.push({ email: email, name: name, line: i + 1, text: line });
   });
   return { items: items, errors: errors };
 }
@@ -393,4 +392,12 @@ function directoryNameFrom_(resp, email) {
     return s.slice(0, LIMITS.NAME);
   }
   return '';
+}
+
+/** 页脚「登入者：」的字：姓名(电邮)，半角括号、中间不空格；没有姓名只显示电邮（lang-apps-script 第 8 节）。 */
+function userLabelFrom_(name, email) {
+  const e = normEmail_(email);
+  if (!e) return '';
+  const n = String(name || '').trim();
+  return n ? n + '(' + e + ')' : e;
 }
