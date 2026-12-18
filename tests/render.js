@@ -7,7 +7,7 @@ const path = require('path');
 const { SRC } = require('./load');
 
 const VARS = { appName: '班级/学会投诉记录系统', appVersion: '9.9.9', year: 2026, message: '这个页面 / 动作只有管理员能用。', appUrl: 'https://script.google.com/a/macros/school.test/s/TEST/exec',
-  me: '测试老师甲(teacher1@school.test)', isAdmin: false, tab: '' };
+  me: '测试老师甲(teacher1@school.test)', isAdmin: false, tab: '', openId: '' };
 
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 

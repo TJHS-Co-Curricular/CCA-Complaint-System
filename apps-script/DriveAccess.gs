@@ -1,5 +1,5 @@
 /**
- * DriveAccess.gs — 管理员的 Drive「查看者」权限（照片根文件夹）。
+ * DriveAccess.gs — 管理员的 Drive「查看者」权限（照片根文件夹）。接上统一权限后不再加（Central.gs：照片只经过网页看）。
  * 用 Drive 高级服务（v3），设 sendNotificationEmail=false，不会发通知信。
  * 不要改用 DriveApp 的 addViewer()：它会发通知信（tests/structure.test.js 会检查）。
  */

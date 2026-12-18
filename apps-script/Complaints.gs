@@ -5,8 +5,8 @@
 
 const FINAL_CACHE_SEC = 6 * 60 * 60;
 
-/** 记录 → 给网页的对象。forAdmin = false 时不含内部备注、作废原因。 */
-function complaintView_(r, settings, forAdmin, now) {
+/** 记录 → 给网页的对象。forAdmin = false 时不含内部备注、作废原因。direct = 能不能拿 Drive 文件夹链接（photoDirect_）。 */
+function complaintView_(r, settings, forAdmin, now, direct) {
   const ms = toMs_(r['提交时间']);
   const v = {
     id: String(r['编号']),
@@ -24,7 +24,7 @@ function complaintView_(r, settings, forAdmin, now) {
   if (forAdmin) {
     v.note = String(r['内部备注'] || '');
     v.voidReason = String(r['作废原因'] || '');
-    v.folderUrl = String(r['证据文件夹URL'] || '');
+    v.folderUrl = direct ? String(r['证据文件夹URL'] || '') : '';
     v.withdrawnAt = fmtTime_(r['撤回时间']);
     v.modifiedBy = String(r['最后修改人'] || '');
     v.modifiedAt = fmtTime_(r['最后修改时间']);
@@ -237,8 +237,9 @@ function withdrawComplaint(id) {
 /** 投诉总览：全部记录（筛选、搜索在网页上做）+ 全部班级学会（含停用的）。 */
 function adminListComplaints() {
   const c = adminCtx_();
+  const direct = photoDirect_(c);
   const rows = readTable_(SHEETS.COMPLAINTS).rows
-    .map(function (r) { return complaintView_(r, c.settings, true, 0); })
+    .map(function (r) { return complaintView_(r, c.settings, true, 0, direct); })
     .sort(function (a, b) { return b.timeMs - a.timeMs; });
   const units = readTable_(SHEETS.UNITS).rows.map(function (u) {
     return { name: String(u['名称']), type: String(u['类型']), enabled: parseBool_(u['启用']) !== false };
@@ -261,7 +262,7 @@ function adminChange_(c, id, fn) {
     r['最后修改人'] = c.email;
     r['最后修改时间'] = now;
     updateRow_(t, r);
-    return complaintView_(r, c.settings, true, 0);
+    return complaintView_(r, c.settings, true, 0, photoDirect_(c));
   });
 }
 

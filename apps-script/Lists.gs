@@ -6,23 +6,26 @@
  *  - 批量贴上：有一行不对就整批不写（全局规范「整批写或整批不写」，维护者定 2026-12-14），回传每行的原因。
  *  - 管理员：新增、停用 / 改回（不删除；不能停用自己、不能停用最后一位；别人刚改过就挡下）。
  *    同时同步照片根文件夹的 Drive 查看者权限（lang-apps-script 第 9 节，维护者定 2026-12-18）。
+ *    接上统一权限（Central.gs）后这些都停用，管理员到「联课处应用中心」改。
  */
 
 function listsView_(me) {
+  const central = centralStatus_(me);
   return {
+    central: central,
     units: readTable_(SHEETS.UNITS).rows.map(function (u) {
       return { name: String(u['名称']), type: String(u['类型']), enabled: parseBool_(u['启用']) !== false };
     }).sort(function (a, b) { return a.type === b.type ? a.name.localeCompare(b.name, 'zh') : a.type.localeCompare(b.type, 'zh'); }),
     teachers: readTable_(SHEETS.TEACHERS).rows.map(function (t) {
       return { email: String(t['邮箱']), name: String(t['姓名']), source: String(t['来源'] || ''), added: fmtDate_(t['加入时间']) };
     }).sort(function (a, b) { return a.email.localeCompare(b.email); }),
-    admins: readTable_(SHEETS.ADMINS).rows.map(function (a) {
+    admins: central.on ? [] : readTable_(SHEETS.ADMINS).rows.map(function (a) {
       return {
         email: String(a['邮箱']), name: String(a['姓名']), added: fmtDate_(a['加入时间']),
         status: adminStatus_(a), updated: fmtTime_(a['更新时间']), isMe: normEmail_(a['邮箱']) === me
       };
     }),
-    bootstrap: normEmail_(PropertiesService.getScriptProperties().getProperty('BOOTSTRAP_ADMIN'))
+    bootstrap: central.on ? '' : normEmail_(PropertiesService.getScriptProperties().getProperty('BOOTSTRAP_ADMIN'))
   };
 }
 
@@ -189,6 +192,7 @@ function adminBatchTeachers(text) {
 /** 新增管理员（姓名从通讯录取，查不到才用 name），并把他加成照片根文件夹的查看者（不发通知信）。 */
 function adminAddAdmin(email, name) {
   const c = adminCtx_();
+  if (centralUrl_()) throw userError_(CENTRAL_LOCKED_MSG);
   const e = normEmail_(email);
   if (!isValidEmail_(e)) throw userError_('邮箱格式不对。');
   if (isBlockedEmail_(e, c.settings.BLOCKED_EMAIL_REGEX, defaultBlockedRegex_())) throw userError_('这个账号被 BLOCKED_EMAIL_REGEX 挡住，不能当管理员。');
@@ -214,6 +218,7 @@ function adminAddAdmin(email, name) {
  */
 function adminSetAdminStatus(email, disable, oldStatus) {
   const c = adminCtx_();
+  if (centralUrl_()) throw userError_(CENTRAL_LOCKED_MSG);
   const e = normEmail_(email);
   const want = disable ? ADMIN_DISABLED : '';
   if (disable && e === c.email) throw userError_('不能停用自己。');

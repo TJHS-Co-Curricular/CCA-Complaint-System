@@ -2,7 +2,8 @@
  * Auth.gs — 认人和权限检查。每个给网页调用的函数第一行都要调用 ctx_() 或 adminCtx_()。
  *  - 拿不到邮箱（不是学校账号）→ 拒绝
  *  - 符合 BLOCKED_EMAIL_REGEX 的账号 →「本系统仅供教师使用」
- *  - 管理员 = 「管理员」表里状态不是「停用」的人，或 Script Properties 的 BOOTSTRAP_ADMIN
+ *  - 管理员：系统账号（部署者）固定是。其他人：接上统一权限 = 看「联课处应用中心」（Central.gs）；
+ *    没接上 = 「管理员」表里状态不是「停用」的人，或 Script Properties 的 BOOTSTRAP_ADMIN
  */
 
 let adminSetMemo_ = null;
@@ -35,6 +36,14 @@ function adminCtx_() {
 function adminSet_() {
   if (adminSetMemo_) return adminSetMemo_;
   const set = {};
+  const sys = systemEmail_();
+  if (sys) set[sys] = true;
+  if (centralUrl_()) {
+    try { centralAdmins_().forEach(function (a) { set[a.email] = true; }); }
+    catch (e) { console.error('读不到统一权限：' + e.message); }   // 只剩系统账号，绝不退回旧名单
+    adminSetMemo_ = set;
+    return set;
+  }
   const boot = normEmail_(PropertiesService.getScriptProperties().getProperty('BOOTSTRAP_ADMIN'));
   if (boot) set[boot] = true;
   try {

@@ -27,6 +27,7 @@ apps-script/         ← clasp 的根目录，这里的文件全部会上传到 
   Validate.gs        ★ 纯函数：常量、输入检查、编号、撤回期限、暂存记录核对、CSV、批量解析、设置检查
   Db.gs              Sheet 当数据库：工作表定义、按标题读写、withLock_()、时间格式
   Auth.gs            ctx_() / adminCtx_()：认人、BLOCKED_EMAIL_REGEX、管理员
+  Central.gs         统一权限：管理员从「联课处应用中心」读（只读）；接上 / 清空时处理照片文件夹权限
   DriveAccess.gs     管理员的 Drive 查看者权限（不发通知信）
   Directory.gs       查学校 Google 通讯录的姓名（People 进阶服务，缓存 6 小时、钥匙带版本号，出错回 ''）；批量一次读整个通讯录；userLabel_() 页脚登入者
   Photos.gs          暂存上传、核对、文件夹、缩图 / 大图、清理暂存
@@ -67,7 +68,9 @@ apps-script/         ← clasp 的根目录，这里的文件全部会上传到 
 | 撤回期限 | 从提交时间算起满 `WITHDRAW_DAYS` × 24 小时；0 = 不能撤回 | 维护者定（2026-12-14） |
 | 上传流程 | 先暂存，全部成功后定稿才发编号 | 维护者定（2026-12-14） |
 | HEIC | 用 heic2any，从 CDN 按需加载 | 维护者定（2026-12-14） |
-| 管理员 Drive 权限 | 加入管理员（或改回）时自动加成根文件夹查看者，停用时一并移除 | 维护者定（2026-12-14） |
+| 统一权限 | 全局规范 `lang-apps-script-permission.md`，代码 `complaint`（`Central.gs`）。Script Property `CENTRAL_PERM_URL` 有填 = 管理员只看应用中心，最多 1 分钟生效；「管理员」表和 `BOOTSTRAP_ADMIN` 留着不用。空白 = 照旧。只有系统账号（部署者）能填，他固定是管理员。读不到不退回旧名单，老师提交照常 | 维护者定（2026-12-18） |
+| 照片只经过网页看 | 接上统一权限后：移除管理员在根文件夹的查看者权限、以后不再加；网页不给 Drive 链接（`photoDirect_`，只有系统账号有），导出的「证据文件夹」空白、「照片链接」改成 `?page=admin&id=编号`。清空网址 = 照旧名单加回查看者。别人手动给的权限不动，只提醒 | 维护者定（2026-12-18，方案 A） |
+| 管理员 Drive 权限（没接上统一权限时） | 加入管理员（或改回）时自动加成根文件夹查看者，停用时一并移除 | 维护者定（2026-12-14） |
 | 管理员不删除 | 「管理员」表加「状态」「更新时间」栏（旧表第一次用到时自动补，`Db.gs` 的 `autoAdd`）；不要的人改「停用」，可以「改回」；停用前网页再问一次；不能停用自己、不能停用最后一位；网页送打开时的旧状态，别人刚改过就挡下；日志写「邮箱：管理员 → 停用」 | lang-apps-script 第 9 节，维护者定（2026-12-18） |
 | 永久删除投诉 | 管理员可以在投诉详情永久删除（清测试 / 误交）：要填原因、再打一次编号确认；照片放进 Drive 回收站；日志保留一笔（不含投诉内容）；编号不重用 | 维护者定（2026-12-14），取代原需求「记录不做真正的删除」 |
 | 对象名称 | 普通下拉选单（先选类型），不用搜索框 | 维护者定（2026-12-14） |
@@ -95,7 +98,7 @@ apps-script/         ← clasp 的根目录，这里的文件全部会上传到 
 
 1. Sheet 的工作表名和标题名（`Db.gs` 的 `SHEETS`）——改了旧资料读不到。要加栏只能加新标题，`setup()` 会补上。
 2. 编号格式 `<前缀><年份>-<三位流水号>`，以及 `SEQ_<年份>` 计数器。
-3. Script Properties 的键名（`ROOT_FOLDER_ID`、`SPREADSHEET_ID`、`MAX_PHOTOS`、`MIN_PHOTOS`、`WITHDRAW_DAYS`、`SUBMISSION_OPEN`、`ID_PREFIX`、`BLOCKED_EMAIL_REGEX`、`BOOTSTRAP_ADMIN`）。
+3. Script Properties 的键名（`ROOT_FOLDER_ID`、`SPREADSHEET_ID`、`MAX_PHOTOS`、`MIN_PHOTOS`、`WITHDRAW_DAYS`、`SUBMISSION_OPEN`、`ID_PREFIX`、`BLOCKED_EMAIL_REGEX`、`BOOTSTRAP_ADMIN`、`CENTRAL_PERM_URL`）。
 4. 暂存文件 description 的格式（`app: 'cca-complaint'`）——改了，未定稿的照片会全部失效。
 5. 状态文字：`有效`、`已撤回`、`已作废`；管理员表的「停用」。
 6. 触发器函数名 `cleanupTempUploads`；Drive 文件夹名 `_系统/暂存`、`_系统/缩图`；主题偏好的保存键 `cca-theme`。
@@ -114,7 +117,7 @@ apps-script/         ← clasp 的根目录，这里的文件全部会上传到 
 | 没有 `cacheBump_()` | 只缓存缩图（内容不会变）和文件夹 ID，资料改了不会过期 | 2026-12-14 |
 | 锁用 `LockService.getScriptLock()` | 独立脚本没有绑定的文件，用不了 DocumentLock | 2026-12-14 |
 | CHANGELOG 照 push.js 格式 `## 1.7.0（2026-12-18）` + 「- 说明」（全局 30 / lang-apps-script 第 4 节），但保留「## 未发布」：先写在那里的「- …」行由 `push.js` 搬进新版本；1.6.0 以前的旧记录维持旧格式不改 | 旧记录是给老师看过的，改格式没有好处；测试只检查 1.6.0 以后 | 2026-12-18 |
-| 管理员名单放在管理页「名单管理」分页（和班级学会、教师一起），不在「系统设置」；表名「管理员」「教师」，不是「设定_人员」；第一位管理员靠 Script Properties `BOOTSTRAP_ADMIN`，不是试算表拥有者 | 工作表名和 Script Properties 键名在「绝对不能改」名单；独立 Sheet 的拥有者不一定是部署者 | 2026-12-18 |
+| 管理员名单放在管理页「名单管理」分页（和班级学会、教师一起），不在「系统设置」；表名「管理员」「教师」，不是「设定_人员」；第一位管理员靠 Script Properties `BOOTSTRAP_ADMIN`；「系统账号」= 部署者，不是试算表拥有者 | 工作表名和 Script Properties 键名在「绝对不能改」名单；独立 Sheet 的拥有者不一定是部署者 | 2026-12-18 |
 | 管理员名单没有「备注」栏、不能整批改 | 一次改一位已经够用；要加时另外问维护者 | 2026-12-18 |
 | 测试用 `node --test`（`tests/*.test.js`），`tests/run_tests.js` 只转呼叫它 | 全局 60 规定 Node 用 `node --test` | 2026-12-14 |
 | `JsPhoto.html` 写死 `#ffffff` | 截图转 JPEG 时画布底色要真的白色，是照片内容不是界面颜色 | 2026-12-14 |

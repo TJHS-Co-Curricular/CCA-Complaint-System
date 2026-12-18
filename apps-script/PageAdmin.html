@@ -8,7 +8,7 @@
 </head>
 <body>
   <!-- 顶部导航列：和老师页同一排完整的链接，「管理」标为目前页；点其它链接回到老师页的那一页（70-web-ui 第 6 节，方案甲） -->
-  <header class="appbar noprint" data-start-tab="<?= tab ?>">
+  <header class="appbar noprint" data-start-tab="<?= tab ?>" data-open-id="<?= openId ?>">
     <span class="brand"><span class="seal" aria-hidden="true">投<br>诉</span><span class="bname"><?= appName ?><small>循人中学联课活动处</small></span></span>
     <nav class="links" aria-label="页面">
       <a href="<?= appUrl ?>?tab=submit" target="_top">提交投诉</a>
@@ -113,6 +113,8 @@
       </div>
       <div class="card">
         <h2>管理员</h2>
+        <div id="central-info"></div>
+        <div id="admins-local">
         <p class="hint">只填邮箱，姓名从学校 Google 通讯录取。新增时自动加成照片根文件夹的「查看者」（不发通知信）。不要的人按「停用」（不删除，之后可以改回），停用时一并移除查看者权限。不能停用自己，也不能停用最后一位。</p>
         <div class="row">
           <div><input type="email" id="a-email" placeholder="邮箱（打完自动查姓名）"></div>
@@ -124,6 +126,14 @@
           <thead><tr><th>邮箱</th><th>姓名</th><th>状态</th><th>加入</th><th>操作</th></tr></thead><tbody></tbody>
         </table>
         <p class="hint" id="bootstrap-note"></p>
+        </div>
+        <div class="field hidden" id="central-box">
+          <label for="central-url">统一权限试算表（「联课处应用中心」那份试算表的网址）</label>
+          <input type="text" id="central-url" placeholder="https://docs.google.com/spreadsheets/d/…/edit">
+          <div class="hint">填了 = 管理员改从那边读，照片只经过网页看；清空 = 退回这里的名单。只有系统账号看得到这一格。</div>
+          <div class="actions"><button class="btn primary" id="central-save" type="button">保存网址</button></div>
+          <div id="central-result"></div>
+        </div>
       </div>
     </section>
 

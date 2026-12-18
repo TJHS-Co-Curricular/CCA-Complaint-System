@@ -2,6 +2,7 @@
  * Main.gs — 网页入口：doGet() 按 ?page= 决定显示哪一页；include_() 把样式 / JS 文件嵌进页面。
  *  - 默认：老师页面（提交投诉、我的投诉）
  *  - ?page=admin：管理页面（非管理员只看到「这个页面 / 动作只有管理员能用」+ 页脚登入者，不送任何资料）
+ *  - ?page=admin&id=编号：管理页一打开就显示那则投诉（导出的「照片链接」用）
  *  - ?tab=…：一打开就切到哪一个分页（顶部导航列的链接用，例：?tab=mine）；不认得的用第一个
  * 顶部导航列（70-web-ui 第 6 节，维护者定 2026-12-17，本项目用方案甲）：提交投诉 · 我的投诉 · 管理（最后一个，只有管理员的网页里才有）。
  * 页面打开后，数据一律由网页调用后端函数取得；每个后端函数都会再检查一次权限。
@@ -43,6 +44,7 @@ function doGet(e) {
   // 顶栏：要不要显示「管理」链接、一打开切到哪个分页（都在后端决定，老师的网页里根本没有管理链接）
   t.isAdmin = !!(c && c.isAdmin && view !== 'noaccess');
   t.tab = pageTab_(view, p.tab);
+  t.openId = view === 'admin' && /^[A-Za-z]{1,6}\d{4}-\d{1,9}$/.test(String(p.id || '')) ? String(p.id) : '';
   // 网页在 Google 的内框（googleusercontent.com）里执行，相对网址会跳错地方，所以链接一律用完整网址
   t.appUrl = ScriptApp.getService().getUrl();
   return t.evaluate()

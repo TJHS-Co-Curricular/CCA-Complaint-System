@@ -215,7 +215,7 @@ function getThumbs(ids) {
 
 /**
  * 看大图（lightbox 用）。老师只能看自己的。
- * 回传 { src, name, fileUrl（只有管理员）}
+ * 回传 { src, name, fileUrl（只有能直接打开 Drive 的人，photoDirect_）}
  */
 function getPhotoFull(id, seq) {
   const c = ctx_();
@@ -232,7 +232,7 @@ function getPhotoFull(id, seq) {
   return {
     src: src,
     name: String(p['文件名']),
-    fileUrl: c.isAdmin ? 'https://drive.google.com/file/d/' + fileId + '/view' : ''
+    fileUrl: photoDirect_(c) ? 'https://drive.google.com/file/d/' + fileId + '/view' : ''
   };
 }
 

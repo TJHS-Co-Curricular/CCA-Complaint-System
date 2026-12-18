@@ -2,6 +2,7 @@
 // preview.js —— 用假资料在本机浏览器看网页（不连 Google）：node tests/preview.js
 //   老师页：http://127.0.0.1:15040/          （身份：teacher01@school.test）
 //   管理页：http://127.0.0.1:15040/?page=admin （身份：boss@school.test）
+//   系统账号（能填统一权限的网址）：加 &as=system@school.test；假的应用中心网址随便填 https://docs.google.com/spreadsheets/d/CENTRALCENTRALCENTRAL/edit
 //   模拟慢网络：网址加 ?delay=2000（每个后端请求慢 2 秒），看提交的进度；加 &fail=submitComplaint 模拟某一步失败
 // 后端是真的 apps-script/*.gs，Sheet / Drive 是 tests/fake-google.js 的假服务，资料全是合成的，关掉就消失。
 // 只开放本机（127.0.0.1）。
@@ -20,6 +21,7 @@ const JPEG = '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP////////////////////////////////
 // 假的学校通讯录：用 ?as=teacher05@school.test 打开，看「从通讯录带出姓名」（名单上没有这个人）
 const g = fakeGoogle({ directory: { 'teacher05@school.test': 'Test Teacher Five' } });
 const { get } = load(Object.assign({}, g.stubs, { console }));
+g.central = [['邮箱', '姓名', '状态', '备注', 'portal', 'complaint'], [BOSS, '测试主任', '使用中', '', '', '管理员'], ['off@school.test', '测试停用', '停用', '', '', '管理员']];
 const as = (email, fn) => { g.setMe(email); return fn(); };
 
 /* ---------- 合成资料 ---------- */
@@ -74,7 +76,7 @@ function page(query) {
   const view = noAccess ? 'noaccess' : admin ? 'admin' : 'teacher';
   const isAdmin = !noAccess && as(user, () => get('isAdmin_')(user));
   return render(file, { appUrl: '/', message, appVersion: get('APP_VERSION'), year: new Date().getFullYear(),
-    me: as(user, () => get('userLabel_')(user)), isAdmin, tab: get('pageTab_')(view, query.get('tab')) }).replace('</head>', VIEWPORT + STUB + '</head>');
+    me: as(user, () => get('userLabel_')(user)), isAdmin, tab: get('pageTab_')(view, query.get('tab')), openId: view === 'admin' ? query.get('id') || '' : '' }).replace('</head>', VIEWPORT + STUB + '</head>');
 }
 
 http.createServer((req, res) => {

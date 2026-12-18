@@ -33,7 +33,17 @@
       units = r.units;
       fillTargets();
       renderList();
+      openFromLink();
     }).catch(function (e) { $('#q-count').innerHTML = '<div class="notice bad">' + esc(e.message) + '</div>'; });
+  }
+
+  /** 网址带 ?id=编号（导出的「照片链接」）：第一次载入后直接打开那一则 */
+  function openFromLink() {
+    var bar = $('.appbar'), id = bar.getAttribute('data-open-id');
+    if (!id) return;
+    bar.removeAttribute('data-open-id');
+    if (all.some(function (x) { return x.id === id; })) openDetail(id);
+    else ui.toast('找不到编号 ' + id + '。', true);
   }
 
   /** 对象下拉：名单里的单位（含停用）+ 记录里出现过、但名单已改名的旧名称。 */
@@ -387,7 +397,36 @@
         errors.map(function (e) { return '<tr><td class="num">' + e.line + '</td><td>' + esc(e.text) + '</td><td>' + esc(e.reason) + '</td></tr>'; }).join('') + '</tbody></table>' : ''));
   }
 
+  function renderCentral() {
+    var c = lists.central;
+    $('#admins-local').classList.toggle('hidden', c.on);
+    $('#central-box').classList.toggle('hidden', !c.isSystem);
+    $('#central-url').value = c.url || '';
+    $('#central-info').innerHTML = !c.on ? '' :
+      '<div class="notice info">已接上统一权限。要加人、减人，请到「联课处应用中心 › 系统设定 › 权限」的「投诉记录」那一栏，最多 1 分钟后生效。系统账号固定是管理员，不列在这里。\n照片只经过这个网页看，不再开放 Drive 文件夹。</div>' +
+      (c.error ? '<div class="notice bad">' + esc(c.error) + '</div>'
+        : '<table class="grid"><thead><tr><th>邮箱</th><th>姓名</th></tr></thead><tbody>' + (c.admins.map(function (a) {
+          return '<tr><td data-label="邮箱">' + esc(a.email) + '</td><td data-label="姓名">' + esc(a.name) + '</td></tr>';
+        }).join('') || '<tr><td colspan="2" class="muted">应用中心还没有登记这个系统的管理员。</td></tr>') + '</tbody></table>');
+  }
+  $('#central-save').addEventListener('click', function () {
+    var url = $('#central-url').value.trim(), btn = $('#central-save');
+    if (url === (lists.central.url || '')) { ui.toast('网址没有改。'); return; }
+    ui.confirm(url ? '接上统一权限？\n\n· 之后谁是管理员，只看「联课处应用中心」的「投诉记录」那一栏，请先确认那边都登记好了。\n· 现有管理员在照片文件夹的「查看者」权限会移除，之后只能在这个网页看照片。'
+      : '清空网址？\n\n改回用这里的管理员名单，并把名单上的管理员加回照片文件夹的「查看者」。', url ? '接上' : '清空', !url).then(function (ok) {
+      if (!ok) return;
+      btn.disabled = true;
+      App.api('adminSaveCentralUrl', url).then(function (r) {
+        setLists(r.lists); loaded.list = false;
+        $('#central-result').innerHTML = '<div class="notice good">' + (url ? '已接上统一权限。' : '已退回自己的管理员名单。') + '</div>' +
+          (r.warnings.length ? '<div class="notice warn">' + esc(r.warnings.join('\n')) + '</div>' : '');
+      }).catch(function (e) { $('#central-result').innerHTML = '<div class="notice bad">' + esc(e.message) + '</div>'; })
+        .then(function () { btn.disabled = false; });
+    });
+  });
+
   function renderAdmins() {
+    renderCentral();
     var active = lists.admins.filter(function (a) { return a.status !== '停用'; }).length;
     $('#admins-table tbody').innerHTML = lists.admins.map(function (a) {
       var off = a.status === '停用';
@@ -433,7 +472,7 @@
       $('#set-warn').innerHTML = s.warnings.length ? '<div class="notice warn">' + esc('设置有问题（已暂时用默认值）：\n' + s.warnings.join('\n')) + '</div>' : '';
       var root = s.root;
       $('#set-root').innerHTML = root.ok
-        ? '<div class="notice info">目前的照片根文件夹：<a href="' + esc(root.url) + '" target="_blank" rel="noopener">' + esc(root.name) + '</a>' +
+        ? '<div class="notice info">目前的照片根文件夹：' + (s.photoDirect ? '<a href="' + esc(root.url) + '" target="_blank" rel="noopener">' + esc(root.name) + '</a>' : esc(root.name) + '（照片只经过网页看）') +
           (s.sheet.ok ? '\n目前的数据库：<a href="' + esc(s.sheet.url) + '" target="_blank" rel="noopener">' + esc(s.sheet.name) + '</a>' : '') + '</div>' +
           (root.warning ? '<div class="notice bad">' + esc(root.warning) + '</div>' : '')
         : '<div class="notice bad">照片根文件夹有问题：' + esc(root.reason) + '</div>';
@@ -445,7 +484,7 @@
             (d.type === 'int' ? ' min="' + d.min + '" max="' + d.max + '"' : '') + '>';
         return '<div class="field"><label for="set-' + d.key + '">' + esc(d.label) + ' <span class="muted mono">' + esc(d.key) + '</span></label>' + input +
           (d.key === 'BLOCKED_EMAIL_REGEX' ? '<div class="hint">符合的账号只会看到「本系统仅供教师使用」。默认 <span class="mono">^a\\d+@</span>（a 加数字开头的学生账号）。留空 = 不挡任何人。</div>' : '') +
-          (d.key === 'ROOT_FOLDER_ID' ? '<div class="hint">保存前会检查：文件夹存在、部署者有编辑权限。换了文件夹会把所有管理员加成新文件夹的查看者。</div>' : '') +
+          (d.key === 'ROOT_FOLDER_ID' ? '<div class="hint">保存前会检查：文件夹存在、部署者有编辑权限。没接上统一权限时，换了文件夹会把所有管理员加成新文件夹的查看者。</div>' : '') +
           '</div>';
       }).join('');
       var t = s.temp || {};

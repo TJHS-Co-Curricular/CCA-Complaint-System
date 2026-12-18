@@ -6,8 +6,8 @@
  * 不要手改版本号：用 node push.js 发布，它会改 APP_VERSION / APP_DATE、CHANGELOG、README。
  */
 
-var APP_VERSION = '1.6.0';
-var APP_DATE = '2026-12-17';
+var APP_VERSION = '1.7.0';
+var APP_DATE = '2026-12-18';
 /** 中文程序名：网页标题、页脚用 */
 var APP_TITLE = '循人中学联课活动处 · 班级/学会投诉记录系统';
 var APP_SHORT = '投诉记录系统';
@@ -84,6 +84,7 @@ function adminGetSettings() {
     const v = s[d.key];
     out.values[d.key] = d.type === 'bool' ? (v ? 'yes' : 'no') : String(v);
   });
+  out.photoDirect = photoDirect_(c);   // 接上统一权限后，只有系统账号打得开照片文件夹
   out.root = s.ROOT_FOLDER_ID ? inspectRootFolder_(s.ROOT_FOLDER_ID) : { ok: false, reason: '还没设置' };
   out.sheet = s.SPREADSHEET_ID ? { ok: true, url: ss_().getUrl(), name: ss_().getName() } : { ok: false };
   try { out.temp = tempStatus_(); } catch (e) { out.temp = { error: e.message }; }
@@ -129,9 +130,11 @@ function adminSaveSettings(input) {
     Object.keys(sheetMemo_).forEach(function (k) { delete sheetMemo_[k]; });
     log_(c.email, '改设置', '', detail);
     if (rootInfo) {
-      // 换了根文件夹：把所有管理员加成新文件夹的查看者
-      const r = syncAllAdminsViewer_(v.values.ROOT_FOLDER_ID, c.email);
-      if (r.failed.length) warnings.push('以下管理员没能加进新根文件夹的查看者：' + r.failed.join('、'));
+      // 换了根文件夹：没接上统一权限才把所有管理员加成新文件夹的查看者（接上后照片只经过网页看）
+      if (!centralUrl_()) {
+        const r = syncAllAdminsViewer_(v.values.ROOT_FOLDER_ID, c.email);
+        if (r.failed.length) warnings.push('以下管理员没能加进新根文件夹的查看者：' + r.failed.join('、'));
+      }
       warnings.push('旧根文件夹的共享不会自动移除，需要时请到 Drive 手动处理。');
     }
     return { changed: changed.map(function (d) { return d.key; }), warnings: warnings };

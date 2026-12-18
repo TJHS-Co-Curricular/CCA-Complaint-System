@@ -2,7 +2,7 @@
  * Setup.gs — 第一次安装：在 Apps Script 编辑器里执行 setup()。
  *  1. 在 SPREADSHEET_ID 指定的 Sheet 建立所有工作表和标题行（已有的不动，只补缺的标题）。
  *  2. 写入默认设置（只补缺的，不改已经写的值）。
- *  3. BOOTSTRAP_ADMIN 有设定时，加进「管理员」表，并加成照片根文件夹的查看者。
+ *  3. 没接上统一权限、而且 BOOTSTRAP_ADMIN 有设定时，加进「管理员」表，并加成照片根文件夹的查看者。
  *  4. 安装每天凌晨 3 点清理暂存照片的触发器。
  *  5. 锁住全部工作表：只有部署者（联课处公用账号）能直接改；老师和管理员一律经过网页。
  * 可以重复执行，不会弄坏已有的资料。
@@ -51,7 +51,9 @@ function setup() {
   // 3. 第一位管理员
   settingsMemo_ = null;
   const boot = normEmail_(props.getProperty('BOOTSTRAP_ADMIN'));
-  if (boot) {
+  if (centralUrl_()) {
+    report.push('已接上统一权限：管理员看「联课处应用中心」，不处理 BOOTSTRAP_ADMIN，也不加照片文件夹的查看者');
+  } else if (boot) {
     const t = readTable_(SHEETS.ADMINS);
     if (!t.rows.some(function (r) { return normEmail_(r['邮箱']) === boot; })) {
       withLock_(function () { appendRows_(t, [{ '邮箱': boot, '姓名': '（第一位管理员）', '加入时间': new Date() }]); });
@@ -65,7 +67,7 @@ function setup() {
       report.push('Drive 权限（' + boot + '）：' + g.note);
     }
   } else {
-    report.push('[注意] 没有设 BOOTSTRAP_ADMIN，目前没有人能打开管理页面。');
+    report.push('[注意] 没有设 BOOTSTRAP_ADMIN，目前只有系统账号（部署者）能打开管理页面。');
   }
 
   // 4. 根文件夹检查

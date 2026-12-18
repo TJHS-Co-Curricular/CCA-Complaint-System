@@ -44,19 +44,20 @@ function adminExportCsv(ids) {
   const want = {};
   (ids || []).forEach(function (id) { want[String(id)] = true; });
   const photos = photosById_();
+  const direct = photoDirect_(c), page = ScriptApp.getService().getUrl() + '?page=admin&id=';   // 接上统一权限后：链接改成本系统的网页
   const rows = readTable_(SHEETS.COMPLAINTS).rows
     .filter(function (r) { return want[String(r['编号'])]; })
     .sort(function (a, b) { return toMs_(b['提交时间']) - toMs_(a['提交时间']); });
   const out = [['编号', '提交时间', '投诉者邮箱', '投诉者姓名', '对象类型', '对象名称', '投诉事项', '照片数',
     '状态', '内部备注', '作废原因', '撤回时间', '证据文件夹', '照片链接']];
   rows.forEach(function (r) {
-    const links = (photos[String(r['编号'])] || []).map(function (p) {
+    const links = !direct ? page + encodeURIComponent(String(r['编号'])) : (photos[String(r['编号'])] || []).map(function (p) {
       return 'https://drive.google.com/file/d/' + p['Drive文件ID'] + '/view';
     }).join('\n');
     out.push([String(r['编号']), fmtTime_(r['提交时间']), String(r['投诉者邮箱']), String(r['投诉者姓名']),
       String(r['对象类型']), String(r['对象名称']), String(r['投诉事项']), Number(r['照片数']) || 0,
       String(r['状态']), String(r['内部备注'] || ''), String(r['作废原因'] || ''), fmtTime_(r['撤回时间']),
-      String(r['证据文件夹URL'] || ''), links]);
+      direct ? String(r['证据文件夹URL'] || '') : '', links]);
   });
   const stamp = Utilities.formatDate(new Date(), tz_(), 'yyyyMMdd_HHmm');
   log_(c.email, '导出', '', '导出 CSV，' + rows.length + ' 条');

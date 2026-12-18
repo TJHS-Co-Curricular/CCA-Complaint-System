@@ -184,6 +184,7 @@ function fakeGoogle(opts) {
   }, opts.props || {}));
   const cache = fakeCache();
   const triggers = [];
+  const out = { central: null, centralReads: 0, perms: [] };
   // 假的学校通讯录：{ 邮箱: Google 上显示的名字 }；dir.fail = true 模拟查询出错；dir.calls 记查了几次
   const dir = { people: Object.assign({}, opts.directory || {}), fail: false, calls: 0, listCalls: 0 };
   const stubs = {
@@ -193,11 +194,17 @@ function fakeGoogle(opts) {
       getScriptTimeZone: () => 'Asia/Kuala_Lumpur'
     },
     PropertiesService: props,
-    SpreadsheetApp: { openById: () => ss, flush() {}, ProtectionType: { SHEET: 'SHEET', RANGE: 'RANGE' } },
+    // 假的「联课处应用中心」（统一权限）：out.central = 「权限」整页的值；没有 = 打不开。ID 以 CENTRAL 开头的才是它
+    SpreadsheetApp: { openById: (id) => { if (!/^CENTRAL/.test(id)) return ss; out.centralReads++; if (!out.central) throw new Error('没有权限打开'); return { getSheetByName: (n) => (n === '权限' ? { getDataRange: () => ({ getValues: () => out.central }) } : null) }; }, flush() {}, ProtectionType: { SHEET: 'SHEET', RANGE: 'RANGE' } },
     DriveApp: drive.app,
     Drive: {
       Files: { get: (id) => ({ id: id, name: '测试根', mimeType: 'application/vnd.google-apps.folder', trashed: false, capabilities: { canAddChildren: true } }) },
-      Permissions: { list: () => ({ permissions: [] }), create() {}, remove() {} }
+      // out.perms = 文件夹现在的共享名单；加 / 移除都真的改它
+      Permissions: {
+        list: () => ({ permissions: out.perms.slice() }),
+        create: (p) => { out.perms.push(Object.assign({ id: 'p' + (++driveSeq) }, p)); },
+        remove: (f, id) => { out.perms = out.perms.filter((p) => p.id !== id); }
+      }
     },
     People: {
       People: {
@@ -242,10 +249,11 @@ function fakeGoogle(opts) {
       }
     }
   };
-  return {
+  Object.assign(out, {
     stubs, ss, drive, props, cache, triggers, dir, DEPLOYER,
     setMe(email) { me = email; }
-  };
+  });
+  return out;
 }
 
 /** 合成 JPEG：开头 FF D8 FF，后面随便填 */
