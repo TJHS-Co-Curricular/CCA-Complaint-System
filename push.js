@@ -13,8 +13,9 @@
  * 会做：
  *   1. 跑全部测试（node tests/run_tests.js），有一项失败就停
  *   2. Config.gs 的 APP_VERSION +1、APP_DATE 改成今天
- *   3. CHANGELOG.md：「## 未发布」下面写好的内容变成「## 新版本 — 日期（标题）」（本项目格式，全局规范 30）；
- *      「未发布」是空的就写一笔「### 改变 - 标题」
+ *   3. CHANGELOG.md：在「## 未发布」下面加一笔「## 新版本（日期）」+ 一行一行「- 说明」，不分「### 新增 / 改变」
+ *      （lang-apps-script 第 4 节、全局 30 的 Apps Script 例外，维护者定 2026-12-17）；
+ *      「未发布」下面先写好的「- …」行也搬进这一笔（「### …」分类标题拿掉），没写就用这次的说明
  *   4. README.md 开头的「系统版本」跟着改
  *   5. 在 apps-script 文件夹执行 clasp push
  *   6. 把线上的程序拉到临时文件夹，核对版本号：clasp 有时会跳过 push（Skipping push）却不算失败
@@ -79,9 +80,9 @@ function plan(files, kind, message, date) {
   const bodyStart = at + head.length;
   const next = cl.indexOf('\n## ', bodyStart);
   const bodyEnd = next < 0 ? cl.length : next + 1;
-  let body = cl.slice(bodyStart, bodyEnd).trim();
-  if (!body) body = '### 改变\n' + lines.map((s) => '- ' + s.replace(/^[-•]\s*/, '')).join('\n');
-  let changelog = cl.slice(0, bodyStart) + '\n## ' + to + ' — ' + date + '（' + title + '）\n\n' + body + '\n\n' + cl.slice(bodyEnd);
+  const written = cl.slice(bodyStart, bodyEnd).split('\n').map((s) => s.trim()).filter((s) => s && !/^###\s/.test(s));
+  const items = (written.length ? written : lines).map((s) => '- ' + s.replace(/^[-•*]\s*/, ''));
+  let changelog = cl.slice(0, bodyStart) + '\n## ' + to + '（' + date + '）\n\n' + items.join('\n') + '\n\n' + cl.slice(bodyEnd);
   if (crlf) changelog = changelog.replace(/\n/g, '\r\n');
 
   const re = /系统版本：\*\*[^*]+\*\*（[^）]*）/;

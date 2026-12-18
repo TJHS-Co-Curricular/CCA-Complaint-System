@@ -22,6 +22,18 @@ test('版本号只有一个来源（Config.gs），CHANGELOG 第一条 = 当前�
   assert.equal(first && first[1], m[1]);
 });
 
+// lang-apps-script 第 4 节（维护者定 2026-12-17）：版本标题「## 1.7.0（2026-12-18）」，不分「### 新增 / 改变」。1.6.0 以前的旧记录不改
+test('CHANGELOG：1.6.0 以后每个版本标题都是「## 版本（日期）」，下面没有「### 分类」', () => {
+  const log = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8').replace(/\r\n/g, '\n');
+  const newer = (v) => { const [a, b, c] = v.split('.').map(Number); return a * 1e6 + b * 1e3 + c > 1006000; };
+  log.split(/\n(?=## \d)/).slice(1).forEach((part) => {
+    const v = /^## (\d+\.\d+\.\d+)/.exec(part)[1];
+    if (!newer(v)) return;
+    assert.match(part, /^## \d+\.\d+\.\d+（\d{4}-\d{2}-\d{2}）\n/, v + ' 的标题格式');
+    assert.doesNotMatch(part, /^###/m, v + ' 下面不分类');
+  });
+});
+
 test('每个源代码文件开头注明用途', () => {
   allSrc.forEach((f) => {
     const s = read(f);
