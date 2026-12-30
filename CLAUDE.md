@@ -17,8 +17,9 @@ tests/               node --test，只用合成资料
   run_tests.js       测试入口（转呼叫 node --test）
   rules.test.js      起始包的「规矩检查」
   fake-google.js     假的 Sheet（含保护）/ Drive / Cache / Lock
+  standard.test.js   各系统统一标准：格式版本、年份锁、日期写法、检查授权
   storage.test.js    完整流程：安装 → 上传 → 定稿 → 撤回 / 作废 / 删除 → 统计 / 导出
-  preview.js         用假资料在本机看网页（127.0.0.1:15040）
+  preview.js         用假资料在本机看网页（127.0.0.1:15040；LOCK=1 = 今年锁住的样子）
 docs/test-checklist.md   老师 A / 老师 B / 管理员 手动测试清单
 apps-script/         ← clasp 的根目录，这里的文件全部会上传到 Google
   .clasp.json        真正的 scriptId（不进 git；只提交 .clasp.json.example）
@@ -27,7 +28,8 @@ apps-script/         ← clasp 的根目录，这里的文件全部会上传到 
   Validate.gs        ★ 纯函数：常量、输入检查、编号、撤回期限、暂存记录核对、CSV、批量解析、设置检查
   Db.gs              Sheet 当数据库：工作表定义、按标题读写、withLock_()、时间格式
   Auth.gs            ctx_() / adminCtx_()：认人、BLOCKED_EMAIL_REGEX、管理员
-  Central.gs         统一权限：管理员从「联课处应用中心」读（只读）；接上 / 清空时处理照片文件夹权限
+  Central.gs         统一权限：centralOpen_() 先查共用格式版本；管理员从「联课处应用中心」读（只读）；接上 / 清空时处理照片文件夹权限
+  YearLock.gs        年份锁：读应用中心「年份」，requireYearOpen_(年份) 写入前叫
   DriveAccess.gs     管理员的 Drive 查看者权限（不发通知信）
   Directory.gs       查学校 Google 通讯录的姓名（People 进阶服务，缓存 6 小时、钥匙带版本号，出错回 ''）；批量一次读整个通讯录；userLabel_() 页脚登入者
   Photos.gs          暂存上传、核对、文件夹、缩图 / 大图、清理暂存
@@ -35,7 +37,7 @@ apps-script/         ← clasp 的根目录，这里的文件全部会上传到 
   Lists.gs           班级学会、教师、管理员名单（批量：整批写或整批不写）
   Stats.gs           统计、导出 CSV
   AuditLog.gs        操作日志
-  Setup.gs           setup()：建表、补标题和设置、第一位管理员、触发器、锁工作表（可重复执行）
+  Setup.gs           setup()：建表、补标题和设置、第一位管理员、触发器、锁工作表（可重复执行）；appMenuAuth()：检查 / 更新授权
   Main.gs            doGet()、include_()
   Theme.html         颜色变量（规范名字）、深色模式三段、全部样式
   Page*.html         老师页 / 管理页（?page=admin）/ 没有权限
@@ -53,7 +55,7 @@ apps-script/         ← clasp 的根目录，这里的文件全部会上传到 
 - 发布：`node push.js "标题"`，再到「管理部署 › 编辑 › 新版本」。不要 `clasp deploy`、不要新建部署。
 - 定时触发器：`cleanupTempUploads`（每天凌晨 3 点，`setup()` 安装）——**函数名不能改**。
 - `setup()` 在 Apps Script 编辑器手动执行（只有部署者本人可以）。
-- 权限（scope）：`spreadsheets`、`drive`、`userinfo.email`、`script.scriptapp`、`directory.readonly`（2026-12-17 加，带出姓名用）。改了要用 `push.js --manifest`，再执行一次 `setup()` 授权。
+- 权限（scope）：`spreadsheets`、`drive`、`userinfo.email`、`script.scriptapp`、`directory.readonly`（2026-12-17 加，带出姓名用）。改了要用 `push.js --manifest`，再执行一次 `appMenuAuth()` 授权。
 
 ## 4. 已确认的规则
 
@@ -68,7 +70,12 @@ apps-script/         ← clasp 的根目录，这里的文件全部会上传到 
 | 撤回期限 | 从提交时间算起满 `WITHDRAW_DAYS` × 24 小时；0 = 不能撤回 | 维护者定（2026-12-14） |
 | 上传流程 | 先暂存，全部成功后定稿才发编号 | 维护者定（2026-12-14） |
 | HEIC | 用 heic2any，从 CDN 按需加载 | 维护者定（2026-12-14） |
-| 统一权限 | 全局规范 `lang-apps-script-permission.md`，代码 `complaint`（`Central.gs`）。Script Property `CENTRAL_PERM_URL` 有填 = 管理员只看应用中心，最多 1 分钟生效；「管理员」表和 `BOOTSTRAP_ADMIN` 留着不用。空白 = 照旧。只有系统账号（部署者）能填，他固定是管理员。读不到不退回旧名单，老师提交照常 | 维护者定（2026-12-18） |
+| 统一权限 | 全局规范 `lang-apps-script-permission.md`，代码 `complaint`（`Central.gs`）。Script Property `CENTRAL_PERM_URL` 有填 = 管理员只看应用中心，最多 1 分钟生效；「管理员」表和 `BOOTSTRAP_ADMIN` 留着不用。空白 = 照旧。只有系统账号（部署者）能填，他固定是管理员。读不到不退回旧名单（老师提交：2026-12-30 起跟年份锁，读不到先不能提交） | 维护者定（2026-12-18） |
+| 共用格式版本 | `PORTAL_FORMAT = 1`；应用中心的比较大、不是数字、没有「设定」分页 → 当成读不到。权限、学会、年份都经过 `centralOpen_()` | 维护者定（2026-12-30） |
+| 年份锁 | 应用中心「年份」锁住 → 那一年的上传照片、提交、撤回、备注、作废 / 恢复、永久删除都挡下，管理员、系统账号也一样。看「学年」栏（= 编号的年份）；新提交看今天的年份。查看、统计、导出、名单、系统设置、清理暂存不锁。没接上 = 不锁；接上了但读不到 → 先不让保存，看资料照常 | 维护者定（2026-12-30，各系统一样） |
+| 班级名单 | 从应用中心「学生资料试算表」的「学生」整理（`classesCentral_`）：今年的班级去重复，今年没有就用最近一年，明年的不用。只读「年份」「班级」两栏，不读、不存姓名学号。管理员按一次才生效（和学会分开按）；「学生资料更新时间」或年份变了才重读；读不到照用上一次的；旧投诉的班级名称不改 | 维护者定（2026-12-30） |
+| 日期写法 | 给人看、给人打的一律 日.月.年、时:分（`fmtTime_`、`fmtDay_`、网页 `App.human`）；打的由 `dateIn_` / `App.dateIn` 换成 2027-01-05，写错就提示、不当成没有筛选。`fmtDate_`（2027-01-05）只给程序比较。CSV 也用 日.月.年。没用到学号 | 维护者定（2026-12-30） |
+| 检查 / 更新授权 | 独立脚本没有选单：在编辑器执行 `appMenuAuth()`，`authReport_()` 每样服务实际用一次，结果在执行日志 | 维护者定（2026-12-30） |
 | 照片只经过网页看 | 接上统一权限后：移除管理员在根文件夹的查看者权限、以后不再加；网页不给 Drive 链接（`photoDirect_`，只有系统账号有），导出的「证据文件夹」空白、「照片链接」改成 `?page=admin&id=编号`。清空网址 = 照旧名单加回查看者。别人手动给的权限不动，只提醒 | 维护者定（2026-12-18，方案 A） |
 | 管理员 Drive 权限（没接上统一权限时） | 加入管理员（或改回）时自动加成根文件夹查看者，停用时一并移除 | 维护者定（2026-12-14） |
 | 管理员不删除 | 「管理员」表加「状态」「更新时间」栏（旧表第一次用到时自动补，`Db.gs` 的 `autoAdd`）；不要的人改「停用」，可以「改回」；停用前网页再问一次；不能停用自己、不能停用最后一位；网页送打开时的旧状态，别人刚改过就挡下；日志写「邮箱：管理员 → 停用」 | lang-apps-script 第 9 节，维护者定（2026-12-18） |
@@ -98,7 +105,7 @@ apps-script/         ← clasp 的根目录，这里的文件全部会上传到 
 
 1. Sheet 的工作表名和标题名（`Db.gs` 的 `SHEETS`）——改了旧资料读不到。要加栏只能加新标题，`setup()` 会补上。
 2. 编号格式 `<前缀><年份>-<三位流水号>`，以及 `SEQ_<年份>` 计数器。
-3. Script Properties 的键名（`ROOT_FOLDER_ID`、`SPREADSHEET_ID`、`MAX_PHOTOS`、`MIN_PHOTOS`、`WITHDRAW_DAYS`、`SUBMISSION_OPEN`、`ID_PREFIX`、`BLOCKED_EMAIL_REGEX`、`BOOTSTRAP_ADMIN`、`CENTRAL_PERM_URL`）。
+3. Script Properties 的键名（`ROOT_FOLDER_ID`、`SPREADSHEET_ID`、`MAX_PHOTOS`、`MIN_PHOTOS`、`WITHDRAW_DAYS`、`SUBMISSION_OPEN`、`ID_PREFIX`、`BLOCKED_EMAIL_REGEX`、`BOOTSTRAP_ADMIN`、`CENTRAL_PERM_URL`、`CENTRAL_CLUBS`、`CENTRAL_CLASSES`）。
 4. 暂存文件 description 的格式（`app: 'cca-complaint'`）——改了，未定稿的照片会全部失效。
 5. 状态文字：`有效`、`已撤回`、`已作废`；管理员表的「停用」。
 6. 触发器函数名 `cleanupTempUploads`；Drive 文件夹名 `_系统/暂存`、`_系统/缩图`；主题偏好的保存键 `cca-theme`。
@@ -124,9 +131,11 @@ apps-script/         ← clasp 的根目录，这里的文件全部会上传到 
 | 本机预览用端口 15040 | 维护者电脑的 5040 被 Windows 服务占用；只是开发工具，不是交付物 | 2026-12-14 |
 | 导航列最后的入口叫「管理」，不叫「系统设定」 | 管理页除了系统设置，还有投诉总览、统计、名单管理、操作日志；入口位置和外观照规范 | 2026-12-17（方案甲） |
 | 用「系统设置」，不用规范 70 / lang-apps-script 写的「系统设定」 | 00 第 6 节用词表规定用「设置」；页面一直叫「系统设置」 | 2026-12-17 |
-| 学会名单从应用中心读（`unitRows_`、`clubsCentral_`），班级留在本系统 | 照名称对照，因为投诉记录存的是名称；读不到照用上一次的；管理员按一次才生效 | 2026-12-18 |
+| 学会名单从应用中心读（`unitRows_`、`clubsCentral_`） | 照名称对照，因为投诉记录存的是名称；读不到照用上一次的；管理员按一次才生效 | 2026-12-18 |
 
 ## 6. 待确认
+
+- 年份锁范围（Claude 照各系统的做法先做）：锁住的年份连「改内部备注」和「永久删除」也不行；今年锁住 = 老师整个不能提交。
 
 - 班级学会改名后，旧记录要不要跟着改名（目前不改，统计会分开算新旧名称）。
 - 网页图示（`setFaviconUrl`）：等维护者提供图标图片后，再加「网页图示」设置和 `assets/` 文件夹。

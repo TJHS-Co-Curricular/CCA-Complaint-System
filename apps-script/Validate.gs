@@ -120,6 +120,25 @@ function canWithdraw_(submittedMs, nowMs, days, status) {
   return dl > 0 && nowMs <= dl;
 }
 
+/**
+ * 打的日期 → 2027-01-05：认得 05.01.2027、5.1.2027、5/1/2027、2027-01-05（日在前，维护者定 2026-12-30）。
+ * 空白回 ''；写法不对、没有这一天（31.02.2027）回 null。网页的 App.dateIn 是同一个写法。
+ */
+function dateIn_(s) {
+  s = String(s == null ? '' : s).trim();
+  if (!s) return '';
+  let m = /^(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})$/.exec(s), y, mo, d;
+  if (m) { y = +m[3]; mo = +m[2]; d = +m[1]; }
+  else {
+    m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!m) return null;
+    y = +m[1]; mo = +m[2]; d = +m[3];
+  }
+  const t = new Date(Date.UTC(y, mo - 1, d));
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== mo - 1 || t.getUTCDate() !== d) return null;
+  return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2);
+}
+
 /* ---------- 暂存照片的记录（写在 Drive 文件的 description） ---------- */
 
 function makeTempDescriptor_(email, token, kind, seq, atMs) {

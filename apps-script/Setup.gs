@@ -6,6 +6,8 @@
  *  4. 安装每天凌晨 3 点清理暂存照片的触发器。
  *  5. 锁住全部工作表：只有部署者（联课处公用账号）能直接改；老师和管理员一律经过网页。
  * 可以重复执行，不会弄坏已有的资料。
+ *
+ * 检查 / 更新授权：选 appMenuAuth 按「执行」（程序加了新权限后用，不用到 Google 账号解除授权再重来）。
  */
 
 function setup() {
@@ -118,4 +120,70 @@ function protectAllSheets_(ss) {
     }
     return sh.getName();
   });
+}
+
+/* ======================= 检查 / 更新授权（维护者定 2026-12-30） =======================
+ * 独立脚本没有试算表选单：在 Apps Script 编辑器选 appMenuAuth 按「执行」，结果看下面的「执行日志」。
+ * 还没授权时 Google 会先自己跳出「需要授权」（所有权限一次问完），允许之后程序把每样服务实际用一次。
+ */
+
+function appMenuAuth() {
+  const c = adminCtx_();
+  if (c.email !== systemEmail_()) throw userError_('只有系统账号（部署者）可以检查授权。');
+  const text = authReport_();
+  console.log(text);
+  return text;
+}
+
+/** 每样用一次，回一段说明。✔ 能用、✘ 要处理、・ 提醒。都直接读，不看缓存；不改任何资料 */
+function authReport_() {
+  const lines = [], props = PropertiesService.getScriptProperties();
+  let need = false, bad = false;
+  const why = function (e) { return String(e && e.message || e).slice(0, 200); };
+  const yes = function (s) { lines.push('✔ ' + s); }, no = function (s) { bad = true; lines.push('✘ ' + s); }, note = function (s) { lines.push('・ ' + s); };
+  try {
+    const info = ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL);
+    if (info.getAuthorizationStatus() === ScriptApp.AuthorizationStatus.REQUIRED) { need = true; lines.push('✘ 还要授权：请打开这个网址按「允许」：' + info.getAuthorizationUrl()); }
+  } catch (e) { no('查不到授权状态：' + why(e)); }
+
+  const db = inspectSpreadsheet_(props.getProperty('SPREADSHEET_ID'));
+  if (db.ok) yes('数据库 Sheet：读得到，工作表齐全'); else no('数据库 Sheet：' + db.reason);
+
+  const url = centralUrl_();
+  if (!url) note('联课处应用中心：还没接上（名单管理 › 管理员 最下面的网址没填）');
+  else {
+    try { centralFetch_(url); yes('联课处应用中心：权限读得到，有本系统那一栏，共用格式版本认得'); } catch (e) { no('联课处应用中心的权限：' + why(e)); }
+    try { const lk = yearLockFetch_(url); yes('年份锁：读得到（' + (lk.length ? '锁住：' + lk.join('、') : '没有锁住的年份') + '）'); } catch (e) { no('联课处应用中心的年份锁：' + why(e)); }
+    try { yes('学会名单：读得到（' + clubsFetch_().length + ' 个学会）'); } catch (e) { no('联课处应用中心的学会名单：' + why(e)); }
+    try { const k = classesFetch_(null); yes('班级：读得到（' + k.year + ' 年，' + k.list.length + ' 班）'); }
+    catch (e) { const s = '联课处应用中心的班级：' + why(e); if (classesCopy_()) no(s); else note(s); }   // 还没改用 = 只提醒
+  }
+
+  const rootId = props.getProperty('ROOT_FOLDER_ID');
+  if (!rootId) no('照片根文件夹：还没设 ROOT_FOLDER_ID');
+  else {
+    try {
+      const info = inspectRootFolder_(rootId);
+      if (!info.ok) throw new Error(info.reason);
+      DriveApp.getFolderById(rootId).getName();   // 照片的读写用 DriveApp，和上面的进阶服务分开试
+      yes('照片根文件夹（云端硬盘）：打得开，可以新增文件');
+      if (info.warning) note('照片根文件夹：' + info.warning);
+    } catch (e) { no('照片根文件夹（云端硬盘）：' + why(e)); }
+  }
+
+  try {
+    const on = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'cleanupTempUploads'; });
+    if (on) yes('每天清理暂存照片的触发器：装好了'); else no('每天清理暂存照片的触发器：还没装，请执行一次 setup()');
+  } catch (e) { no('触发器：' + why(e)); }
+
+  const me = systemEmail_();
+  try {
+    const nm = directoryNameFrom_(People.People.searchDirectoryPeople({
+      query: me, readMask: 'names,emailAddresses', sources: ['DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE'], pageSize: 5
+    }), me);
+    if (nm) yes('学校通讯录：查得到（' + me + ' = ' + nm + '）'); else note('学校通讯录：可以查，但里面没有 ' + me + ' 的姓名');
+  } catch (e) { note('学校通讯录：查不到（' + why(e) + '）。学校没开「通讯录共享」也会这样，姓名改用名单里的，不影响其它功能'); }
+
+  return (need ? '授权还没完成。' : bad ? '授权好了，但有 ✘ 的要处理。' : '授权都好了。') + '（' + APP_SHORT + ' v' + APP_VERSION + '）\n\n' + lines.join('\n') +
+    '\n\n网页要用新的程序，还要到 部署 › 管理部署 › 编辑 › 新版本。';
 }

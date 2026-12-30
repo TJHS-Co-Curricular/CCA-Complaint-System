@@ -6,8 +6,8 @@
  * 不要手改版本号：用 node push.js 发布，它会改 APP_VERSION / APP_DATE、CHANGELOG、README。
  */
 
-var APP_VERSION = '1.7.1';
-var APP_DATE = '2026-12-18';
+var APP_VERSION = '1.8.0';
+var APP_DATE = '2026-12-30';
 /** 中文程序名：网页标题、页脚用 */
 var APP_TITLE = '循人中学联课活动处 · 班级/学会投诉记录系统';
 var APP_SHORT = '投诉记录系统';

@@ -137,16 +137,22 @@ function toMs_(v) {
   return isNaN(d.getTime()) ? 0 : d.getTime();
 }
 
-/** 2026-12-14 08:30 */
+/** 给人看的时间：14.12.2026 08:30（统一写法，维护者定 2026-12-30）。存的还是 Sheet 的日期 */
 function fmtTime_(v) {
   const ms = toMs_(v);
-  return ms ? Utilities.formatDate(new Date(ms), tz_(), 'yyyy-MM-dd HH:mm') : '';
+  return ms ? Utilities.formatDate(new Date(ms), tz_(), 'dd.MM.yyyy HH:mm') : '';
 }
 
-/** 2026-12-14 */
+/** 给程序比较的日期：2026-12-14（照字排得对）。给人看的用 fmtDay_ */
 function fmtDate_(v) {
   const ms = toMs_(v);
   return ms ? Utilities.formatDate(new Date(ms), tz_(), 'yyyy-MM-dd') : '';
+}
+
+/** 给人看的日期：14.12.2026 */
+function fmtDay_(v) {
+  const ms = toMs_(v);
+  return ms ? Utilities.formatDate(new Date(ms), tz_(), 'dd.MM.yyyy') : '';
 }
 
 function yearOf_(date) {

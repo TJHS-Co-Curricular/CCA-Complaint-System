@@ -103,18 +103,21 @@ test('接上后：再跑 setup()、换根文件夹，都不会把查看者加回
   assert.deepEqual(e.readers(), []);
 });
 
-test('读不到：没有人是管理员，不退回旧名单；老师照样可以提交；恢复后马上能用', () => {
+// 2026-12-18 定的是「老师照样可以提交」；2026-12-30 加年份锁后，读不到 = 不知道有没有锁 → 先不让保存（各系统一样）
+test('读不到：没有人是管理员，不退回旧名单；老师打得开、但先不能提交；恢复后马上能用', () => {
   const e = env();
   e.connect();
   e.g.central = null; e.g.cache._map.clear();
   assert.ok(!e.isAdm(C1) && !e.isAdm(BOSS) && e.isAdm(DEPLOYER));
   assert.match(e.call(DEPLOYER, 'adminGetLists').central.error, /读不到统一权限/);
   assert.ok(e.call(T1, 'getTeacherBootstrap').units.length);
-  const token = 'e'.repeat(32);
-  const p = e.call(T1, 'uploadTempPhoto', { token, seq: 1, photo: fakeJpegB64(), thumb: fakeJpegB64(10) });
-  assert.ok(e.call(T1, 'submitComplaint', { token, targetType: '班级', targetName: '测试一甲', content: '测试二', photos: [p] }).id);
+  const token = 'e'.repeat(32), up = () => e.call(T1, 'uploadTempPhoto', { token, seq: 1, photo: fakeJpegB64(), thumb: fakeJpegB64(10) });
+  assert.match(e.call(T1, 'getTeacherBootstrap').locked, /现在读不到联课处应用中心/);
+  assert.throws(up, /先不能保存/);
+  assert.equal(e.call(T1, 'listMyComplaints').length, 1, '看资料照常');
   e.g.central = table();
   assert.ok(e.isAdm(C1));
+  assert.ok(e.call(T1, 'submitComplaint', { token, targetType: '班级', targetName: '测试一甲', content: '测试二', photos: [up()] }).id);
 });
 
 test('清空网址：退回自己的名单，停用的人不加回，其他人加回查看者', () => {

@@ -174,6 +174,7 @@ function tempStatus_() {
 function uploadTempPhoto(req) {
   const c = ctx_();
   if (!c.settings.SUBMISSION_OPEN) throw userError_('目前暂停提交投诉。');
+  requireYearOpen_(yearOf_(new Date()));   // 先挡下，不要让老师传完照片才知道
   req = req || {};
   const token = String(req.token || '');
   if (!TOKEN_RE.test(token)) throw userError_('上传批次编号不对，请重新整理网页再试。');

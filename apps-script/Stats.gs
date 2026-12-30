@@ -4,14 +4,14 @@
  */
 
 /**
- * 统计。f = { from:'2026-01-01', to:'2026-06-30', type:'' | '班级' | '学会', includeZero:bool }
+ * 统计。f = { from:'01.01.2026', to:'30.06.2026'（也认得 2026-01-01；回传的是 2026-01-01）, type:'' | '班级' | '学会', includeZero:bool }
  * 日期按提交日期（学校时区）比较，含头含尾。
  */
 function adminStats(f) {
   const c = adminCtx_();
   f = f || {};
-  const from = /^\d{4}-\d{2}-\d{2}$/.test(f.from || '') ? f.from : '';
-  const to = /^\d{4}-\d{2}-\d{2}$/.test(f.to || '') ? f.to : '';
+  const from = dateIn_(f.from), to = dateIn_(f.to);
+  if (from === null || to === null) throw userError_('日期写法不对，请写成 日.月.年，例：05.01.2027。');
   const type = TARGET_TYPES.indexOf(f.type) >= 0 ? f.type : '';
   const counts = {};
   readTable_(SHEETS.COMPLAINTS).rows.forEach(function (r) {

@@ -195,6 +195,28 @@
     });
   }
 
+  /* ---------- 日期（统一写法 日.月.年，维护者定 2026-12-30） ---------- */
+
+  /** 打的日期 → 2027-01-05；空白 → ''；写法不对 → null。和后端 dateIn_（Validate.gs）同一个写法 */
+  function dateIn(s) {
+    s = String(s == null ? '' : s).trim();
+    if (!s) return '';
+    var m = /^(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})$/.exec(s), y, mo, d;
+    if (m) { y = +m[3]; mo = +m[2]; d = +m[1]; }
+    else {
+      m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+      if (!m) return null;
+      y = +m[1]; mo = +m[2]; d = +m[3];
+    }
+    var t = new Date(Date.UTC(y, mo - 1, d));
+    if (t.getUTCFullYear() !== y || t.getUTCMonth() !== mo - 1 || t.getUTCDate() !== d) return null;
+    return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2);
+  }
+  /** 2027-01-05 → 05.01.2027；别的原样 */
+  function human(s) {
+    return String(s == null ? '' : s).replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3.$2.$1');
+  }
+
   /** 32 位十六进制的上传批次 token。 */
   function newToken() {
     var a = new Uint8Array(16);
@@ -237,6 +259,8 @@
   App.api = api;
   App.ui = { toast: toast, modal: modal, confirm: confirmBox, prompt: promptBox };
   App.lightbox = lightbox;
+  App.dateIn = dateIn;
+  App.human = human;
   App.newToken = newToken;
   App.initTabs = initTabs;
   App.startTab = startTab;

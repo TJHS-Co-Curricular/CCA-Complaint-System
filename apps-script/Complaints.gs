@@ -11,7 +11,8 @@ function complaintView_(r, settings, forAdmin, now, direct) {
   const v = {
     id: String(r['编号']),
     time: fmtTime_(r['提交时间']),
-    date: fmtDate_(r['提交时间']),
+    date: fmtDate_(r['提交时间']),   // 2026-12-14，网页筛选比较用，不显示
+    year: complaintYear_(r),
     timeMs: ms,
     email: String(r['投诉者邮箱']),
     name: String(r['投诉者姓名']),
@@ -64,6 +65,7 @@ function getTeacherBootstrap() {
     nameFromDirectory: !!dirName,
     isAdmin: c.isAdmin,
     open: s.SUBMISSION_OPEN,
+    locked: yearLockText_(yearOf_(new Date()), yearLocks_()),   // 有字 = 今年锁住（或读不到），先不能提交
     minPhotos: s.MIN_PHOTOS,
     maxPhotos: s.MAX_PHOTOS,
     withdrawDays: s.WITHDRAW_DAYS,
@@ -124,6 +126,9 @@ function submitComplaint(req) {
   return withLock_(function () {
     const again = cache.get(finKey);
     if (again) return { id: JSON.parse(again).id, repeated: true };
+    const now = new Date();
+    const year = yearOf_(now);
+    requireYearOpen_(year);
 
     // 核对每一个暂存文件：还在暂存文件夹、属于当前使用者、而且是同一个 token（在锁里面核对，避免同一批送两次）
     const files = photos.map(function (p) {
@@ -133,8 +138,6 @@ function submitComplaint(req) {
       };
     });
 
-    const now = new Date();
-    const year = yearOf_(now);
     const table = readTable_(SHEETS.COMPLAINTS);
     const props = PropertiesService.getScriptProperties();
     const seqKey = 'SEQ_' + year;
@@ -203,10 +206,16 @@ function submitComplaint(req) {
 /** 我的投诉：只有自己的，新到旧。不含内部备注。 */
 function listMyComplaints() {
   const c = ctx_();
-  const now = Date.now();
+  const now = Date.now(), locks = yearLocks_();
   return readTable_(SHEETS.COMPLAINTS).rows
     .filter(function (r) { return normEmail_(r['投诉者邮箱']) === c.email; })
-    .map(function (r) { return complaintView_(r, c.settings, false, now); })
+    .map(function (r) {
+      const v = complaintView_(r, c.settings, false, now);
+      // 本来可以撤回、但那一年锁住：不给按钮，说明原因
+      v.lockWhy = v.canWithdraw ? yearLockText_(v.year, locks) : '';
+      if (v.lockWhy) v.canWithdraw = false;
+      return v;
+    })
     .sort(function (a, b) { return b.timeMs - a.timeMs; });
 }
 
@@ -218,6 +227,7 @@ function withdrawComplaint(id) {
     const r = t.rows.filter(function (x) { return String(x['编号']) === String(id); })[0];
     if (!r || normEmail_(r['投诉者邮箱']) !== c.email) throw userError_('找不到这则投诉，或它不是你提交的。');
     if (String(r['状态']) === STATUS.WITHDRAWN) return complaintView_(r, c.settings, false, Date.now());
+    requireYearOpen_(complaintYear_(r));
     if (!canWithdraw_(toMs_(r['提交时间']), Date.now(), c.settings.WITHDRAW_DAYS, String(r['状态']))) {
       throw userError_(c.settings.WITHDRAW_DAYS > 0 ? '已经超过撤回期限（提交后 ' + c.settings.WITHDRAW_DAYS + ' 天），不能撤回。' : '目前设置为不能撤回。');
     }
@@ -244,7 +254,10 @@ function adminListComplaints() {
   const units = unitRows_().map(function (u) {
     return { name: String(u['名称']), type: String(u['类型']), enabled: parseBool_(u['启用']) !== false };
   });
-  return { rows: rows, units: units };
+  // 不能改的年份 { '2026': 原因 }：网页先把按钮收起来；真正挡下的是每个写入函数
+  const state = yearLocks_(), locks = {};
+  rows.forEach(function (v) { const why = locks[v.year] || yearLockText_(v.year, state); if (why) locks[v.year] = why; });
+  return { rows: rows, units: units, locks: locks };
 }
 
 function adminRow_(t, id) {
@@ -257,6 +270,7 @@ function adminChange_(c, id, fn) {
   return withLock_(function () {
     const t = readTable_(SHEETS.COMPLAINTS);
     const r = adminRow_(t, id);
+    requireYearOpen_(complaintYear_(r));
     const now = new Date();
     fn(r, c);
     r['最后修改人'] = c.email;
@@ -315,6 +329,7 @@ function adminDeleteComplaint(id, confirmId, reason) {
   return withLock_(function () {
     const t = readTable_(SHEETS.COMPLAINTS);
     const r = adminRow_(t, id);
+    requireYearOpen_(complaintYear_(r));
     const pt = readTable_(SHEETS.PHOTOS);
     const photos = pt.rows.filter(function (p) { return String(p['编号']) === String(id); });
 

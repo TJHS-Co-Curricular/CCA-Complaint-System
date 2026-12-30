@@ -22,6 +22,8 @@ const JPEG = '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP////////////////////////////////
 const g = fakeGoogle({ directory: { 'teacher05@school.test': 'Test Teacher Five' } });
 const { get } = load(Object.assign({}, g.stubs, { console }));
 g.central = [['邮箱', '姓名', '状态', '备注', 'portal', 'complaint'], [BOSS, '测试主任', '使用中', '', '', '管理员'], ['off@school.test', '测试停用', '停用', '', '', '管理员']];
+// 看年份锁：LOCK=1 node tests/preview.js（接上假的应用中心，今年锁住）
+if (process.env.LOCK) g.centralYears = [['年份', '状态', '操作人', '时间', '原因'], [new Date().getFullYear(), '锁住', '', '', '']];
 const as = (email, fn) => { g.setMe(email); return fn(); };
 
 /* ---------- 合成资料 ---------- */
@@ -43,6 +45,12 @@ seed(T1, '学会', '测试学会甲', '活动结束后课室没有整理，桌�
 seed('teacher02@school.test', '班级', '测试二甲', '课室风扇没关就离开。');
 const firstId = 'TS' + new Date().getFullYear() + '-002';
 as(BOSS, () => get('adminVoid')(firstId, '重复提交（测试）'));
+
+// 看学会 / 班级改用应用中心：CENTRAL=1（或 LOCK=1）node tests/preview.js
+g.centralClubs = [['代码', '学会名称', '状态'], ['A01', '测试学会甲', '使用中'], ['A02', '测试学会丙', '使用中']];
+g.centralSet = [['项目', '值'], ['共用格式版本', 1], ['学生资料试算表', 'https://docs.google.com/spreadsheets/d/STUDENTSTUDENTSTUDENT/edit'], ['学生资料更新时间', '1']];
+g.students = [['年份', '学号', '姓名', '英文姓名', '班级', '更新时间'], [String(new Date().getFullYear()), 'A00001', '测试甲', '', '测试一甲', ''], [String(new Date().getFullYear()), 'A00002', '测试乙', '', '测试三甲', '']];
+if (process.env.LOCK || process.env.CENTRAL) as(DEPLOYER, () => get('adminSaveCentralUrl')('https://docs.google.com/spreadsheets/d/CENTRALCENTRALCENTRAL/edit'));
 
 /* ---------- 网页 ---------- */
 const STUB = `<script>

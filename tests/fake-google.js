@@ -184,7 +184,8 @@ function fakeGoogle(opts) {
   }, opts.props || {}));
   const cache = fakeCache();
   const triggers = [];
-  const out = { central: null, centralReads: 0, perms: [] };
+  // centralSet = 应用中心「设定」；centralYears = 「年份」（没有 = 还没有这个分页）；auth = 授权状态
+  const out = { central: null, centralReads: 0, centralSet: [['项目', '值'], ['共用格式版本', 1]], centralYears: null, auth: 'NOT_REQUIRED', perms: [] };
   // 假的学校通讯录：{ 邮箱: Google 上显示的名字 }；dir.fail = true 模拟查询出错；dir.calls 记查了几次
   const dir = { people: Object.assign({}, opts.directory || {}), fail: false, calls: 0, listCalls: 0 };
   const stubs = {
@@ -195,7 +196,32 @@ function fakeGoogle(opts) {
     },
     PropertiesService: props,
     // 假的「联课处应用中心」（统一权限）：out.central = 「权限」整页的值；没有 = 打不开。ID 以 CENTRAL 开头的才是它
-    SpreadsheetApp: { openById: (id) => { if (!/^CENTRAL/.test(id)) return ss; if (!out.central) throw new Error('没有权限打开'); return { getSheetByName: (n) => (n === '学会' && out.centralClubs ? { getDataRange: () => ({ getValues: () => { out.clubReads = (out.clubReads || 0) + 1; return out.centralClubs; } }) } : n === '权限' ? (out.centralReads++, { getDataRange: () => ({ getValues: () => out.central }) }) : null) }; }, flush() {}, ProtectionType: { SHEET: 'SHEET', RANGE: 'RANGE' } },
+    SpreadsheetApp: {
+      openById: (id) => {
+        // 应用中心的学生资料试算表：out.students = 「学生」整页的值；readCols 记读了哪几栏
+        if (/^STUDENT/.test(id)) {
+          if (!out.students) throw new Error('没有权限打开学生资料');
+          const st = new FakeSheet(g, '学生');
+          st.data = out.students;
+          const range = st.getRange.bind(st);
+          st.getRange = (r, c, nr, nc) => { if (r > 1) (out.readCols = out.readCols || []).push(String(out.students[0][c - 1]) + (nc > 1 ? '+' : '')); return range(r, c, nr, nc); };
+          return { getSheetByName: (n) => (n === '学生' ? st : null) };
+        }
+        if (!/^CENTRAL/.test(id)) return ss;
+        if (!out.central) throw new Error('没有权限打开');
+        const tab = (count, values) => ({ getDataRange: () => ({ getValues: () => { out[count] = (out[count] || 0) + 1; return values; } }) });
+        return {
+          getSheetByName: (n) => {
+            if (n === '权限') return tab('centralReads', out.central);
+            if (n === '学会' && out.centralClubs) return tab('clubReads', out.centralClubs);
+            if (n === '年份' && out.centralYears) return tab('yearReads', out.centralYears);
+            if (n === '设定' && out.centralSet) return tab('setReads', out.centralSet);
+            return null;
+          }
+        };
+      },
+      flush() {}, ProtectionType: { SHEET: 'SHEET', RANGE: 'RANGE' }
+    },
     DriveApp: drive.app,
     Drive: {
       Files: { get: (id) => ({ id: id, name: '测试根', mimeType: 'application/vnd.google-apps.folder', trashed: false, capabilities: { canAddChildren: true } }) },
@@ -241,6 +267,8 @@ function fakeGoogle(opts) {
       newBlob: (bytes, type, name) => ({ getBytes: () => bytes, getName: () => name, getContentType: () => type })
     },
     ScriptApp: {
+      AuthMode: { FULL: 'FULL' }, AuthorizationStatus: { REQUIRED: 'REQUIRED', NOT_REQUIRED: 'NOT_REQUIRED' },
+      getAuthorizationInfo: () => ({ getAuthorizationStatus: () => out.auth, getAuthorizationUrl: () => 'https://accounts.google.test/auth' }),
       getService: () => ({ getUrl: () => 'https://script.google.com/a/macros/school.test/s/TEST/exec' }),
       getProjectTriggers: () => triggers.slice(),
       newTrigger: (fn) => {

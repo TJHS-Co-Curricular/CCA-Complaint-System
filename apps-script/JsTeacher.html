@@ -33,7 +33,8 @@
     $('#f-content').maxLength = b.limits.content;
     $('#photo-rule').textContent = b.minPhotos === b.maxPhotos ? '（' + b.minPhotos + ' 张）' : '（' + b.minPhotos + ' 到 ' + b.maxPhotos + ' 张）';
     $('#withdraw-rule').textContent = b.withdrawDays > 0 ? '提交后 ' + b.withdrawDays + ' 天内可以撤回。' : '目前设置为提交后不能撤回。';
-    if (b.open) $('#form').classList.remove('hidden');
+    if (b.locked) { $('#closed').textContent = b.locked; $('#closed').classList.remove('hidden'); }
+    else if (b.open) $('#form').classList.remove('hidden');
     else $('#closed').classList.remove('hidden');
     showTab(App.startTab('submit'));
     renderPhotos();
@@ -366,6 +367,7 @@
         '<div class="thumbs">' + thumbHtml + '</div>' +
         (r.canWithdraw ? '<div class="actions"><button class="btn small danger" type="button" data-wd="' + esc(r.id) + '">撤回</button>' +
           '<span class="hint">可以撤回到 ' + esc(r.withdrawDeadline) + '</span></div>' : '') +
+        (r.lockWhy ? '<div class="hint">' + esc(r.lockWhy) + '</div>' : '') +
         '</div>';
     }).join('');
     App.$all('#mine-list img[data-id]').forEach(function (img) {

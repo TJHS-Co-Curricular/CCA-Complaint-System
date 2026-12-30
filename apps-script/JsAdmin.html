@@ -3,7 +3,7 @@
 <script>
 (function (App) {
   'use strict';
-  var $ = App.$, $all = App.$all, esc = App.esc, ui = App.ui;
+  var $ = App.$, $all = App.$all, esc = App.esc, ui = App.ui, human = App.human;
   var loaded = {};
 
   App.initTheme();
@@ -23,7 +23,7 @@
 
   /* ======================= 投诉总览 ======================= */
 
-  var all = [], units = [], shown = [];
+  var all = [], units = [], shown = [], locks = {};   // locks = { 年份: 不能改的原因 }
 
   function loadList() {
     loaded.list = true;
@@ -31,6 +31,7 @@
     return App.api('adminListComplaints').then(function (r) {
       all = r.rows;
       units = r.units;
+      locks = r.locks || {};
       fillTargets();
       renderList();
       openFromLink();
@@ -72,11 +73,21 @@
 
   function norm(s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); }
 
+  var DATE_BAD = '日期写法不对，请写成 日.月.年，例：05.01.2027。';
+  /** 日期格离开时：认得就补成 05.01.2027；不认得标红 */
+  function tidyDate(sel) {
+    var el = $(sel), v = App.dateIn(el.value);
+    if (v !== null) el.value = human(v);
+    if (v === null) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
+    return v;
+  }
+
   function filterRows() {
     var q = {
       type: $('#q-type').value, target: $('#q-target').value, status: $('#q-status').value,
-      from: $('#q-from').value, to: $('#q-to').value, who: norm($('#q-who').value), kw: norm($('#q-kw').value)
+      from: tidyDate('#q-from'), to: tidyDate('#q-to'), who: norm($('#q-who').value), kw: norm($('#q-kw').value)
     };
+    if (q.from === null || q.to === null) return null;
     return all.filter(function (r) {
       if (q.type && r.type !== q.type) return false;
       if (q.target && r.type + '|' + r.target !== q.target) return false;
@@ -91,6 +102,12 @@
 
   function renderList() {
     shown = filterRows();
+    if (!shown) {   // 日期看不懂：不要当成没有筛选（导出会多出来）
+      shown = [];
+      $('#q-count').innerHTML = '<div class="notice bad">' + DATE_BAD + '</div>';
+      $('#list-table tbody').innerHTML = '';
+      return;
+    }
     $('#q-count').textContent = '共 ' + all.length + ' 条，符合筛选 ' + shown.length + ' 条（有效 ' +
       shown.filter(function (r) { return r.status === '有效'; }).length + '）';
     $('#list-table tbody').innerHTML = shown.length ? shown.map(function (r) {
@@ -148,9 +165,11 @@
   function openDetail(id) {
     var r = all.filter(function (x) { return x.id === id; })[0];
     if (!r) return;
+    var lock = locks[r.year] || '';
     var m = ui.modal(
       '<h2><span class="mono">' + esc(r.id) + '</span> <span class="badge s-' + esc(r.status) + '">' + esc(r.status) + '</span>' +
       '<button class="btn small close" type="button" data-close>关闭</button></h2>' +
+      (lock ? '<div class="notice warn">🔒 ' + esc(lock) + '</div>' : '') +
       '<dl class="kv">' +
       '<dt>对象</dt><dd>' + esc(r.type) + '：' + esc(r.target) + '</dd>' +
       '<dt>提交时间</dt><dd>' + esc(r.time) + '</dd>' +
@@ -164,13 +183,13 @@
       (r.folderUrl ? '　<a href="' + esc(r.folderUrl) + '" target="_blank" rel="noopener">打开证据文件夹</a>' : '') + '</div>' +
       '<div class="photos" data-photos><div class="ph wait">加载中…</div></div>' +
       '<div class="field"><label class="label" for="d-note">内部备注（老师看不到）</label>' +
-      '<textarea id="d-note" maxlength="1000">' + esc(r.note) + '</textarea></div>' +
-      '<div class="actions"><button class="btn primary" type="button" data-note>保存备注</button>' +
+      '<textarea id="d-note" maxlength="1000"' + (lock ? ' readonly' : '') + '>' + esc(r.note) + '</textarea></div>' +
+      (lock ? '' : '<div class="actions"><button class="btn primary" type="button" data-note>保存备注</button>' +
       (r.status === '有效' ? '<button class="btn danger" type="button" data-void>作废</button>' : '') +
       (r.status === '已作废' ? '<button class="btn" type="button" data-restore>恢复为有效</button>' : '') +
       '</div>' +
       '<div class="notice bad" style="margin-top:16px">永久删除：记录从 Sheet 删掉，照片放进 Drive 回收站（30 天内可还原），不能在系统里恢复。只用来清掉测试或误交的投诉；一般情况请用「作废」。' +
-      '<div class="actions"><button class="btn danger small" type="button" data-delete>永久删除这则投诉</button></div></div>');
+      '<div class="actions"><button class="btn danger small" type="button" data-delete>永久删除这则投诉</button></div></div>'));
 
     App.api('getThumbs', [id]).then(function (map) {
       var list = map[id] || [];
@@ -186,6 +205,7 @@
       });
     }).catch(function (e) { $('[data-photos]', m.el).innerHTML = '<div class="notice bad">' + esc(e.message) + '</div>'; });
 
+    if (lock) return;   // 锁住的年份：没有下面这些按钮
     $('[data-note]', m.el).addEventListener('click', function (ev) {
       ev.target.disabled = true;
       App.api('adminSetNote', id, $('#d-note', m.el).value).then(function (nr) {
@@ -227,18 +247,20 @@
   /* ======================= 统计 ======================= */
 
   function initStats() {
-    $('#s-from').value = new Date().getFullYear() + '-01-01';
-    $('#s-to').value = today();
+    $('#s-from').value = '01.01.' + new Date().getFullYear();
+    $('#s-to').value = human(today());
     runStats();
   }
 
   var lastStats = null;
   function runStats() {
+    var from = tidyDate('#s-from'), to = tidyDate('#s-to');
+    if (from === null || to === null) { ui.toast(DATE_BAD, true); return; }
     $('#s-summary').textContent = '正在统计…';
-    var f = { from: $('#s-from').value, to: $('#s-to').value, type: $('#s-type').value, includeZero: $('#s-zero').checked };
+    var f = { from: from, to: to, type: $('#s-type').value, includeZero: $('#s-zero').checked };
     App.api('adminStats', f).then(function (r) {
       lastStats = r;
-      $('#s-summary').textContent = (r.from || '最早') + ' 到 ' + (r.to || '最新') + '：有效投诉共 ' + r.total + ' 次，' +
+      $('#s-summary').textContent = (human(r.from) || '最早') + ' 到 ' + (human(r.to) || '最新') + '：有效投诉共 ' + r.total + ' 次，' +
         r.rows.filter(function (x) { return x.count > 0; }).length + ' 个单位。';
       $('#stats-table tbody').innerHTML = r.rows.length ? r.rows.map(function (x, i) {
         return '<tr class="click" data-i="' + i + '"><td data-label="类型">' + esc(x.type) + '</td>' +
@@ -259,8 +281,8 @@
       fillTargets();
       $('#q-target').value = row.type + '|' + row.name;
       $('#q-status').value = '有效';
-      $('#q-from').value = st.from || '';
-      $('#q-to').value = st.to || '';
+      $('#q-from').value = human(st.from);
+      $('#q-to').value = human(st.to);
       $('#q-who').value = '';
       $('#q-kw').value = '';
       renderList();
@@ -286,15 +308,15 @@
 
   function renderUnits() {
     if (!lists) return;
-    renderClubsInfo();
-    var lock = lists.clubs.on;
+    renderCentralInfo();
+    var lock = { '学会': lists.clubs.on, '班级': lists.classes.on };
     var q = norm($('#u-filter').value);
     var rows = lists.units.filter(function (u) { return !q || norm(u.name).indexOf(q) >= 0 || norm(u.type) === q; });
     $('#units-table tbody').innerHTML = rows.length ? rows.map(function (u) {
       var k = esc(u.type) + '" data-name="' + esc(u.name);
       return '<tr><td data-label="类型">' + esc(u.type) + '</td><td data-label="名称">' + esc(u.name) + '</td>' +
         '<td data-label="状态">' + (u.enabled ? '<span class="badge s-有效">启用</span>' : '<span class="badge s-已撤回">停用</span>') + '</td>' +
-        (lock && u.type === '学会' ? '<td class="muted">应用中心管理</td></tr>' : '<td><button class="btn small" type="button" data-ren data-type="' + k + '">改名</button> ' +
+        (lock[u.type] ? '<td class="muted">应用中心管理</td></tr>' : '<td><button class="btn small" type="button" data-ren data-type="' + k + '">改名</button> ' +
         '<button class="btn small" type="button" data-tog="' + (u.enabled ? '0' : '1') + '" data-type="' + k + '">' + (u.enabled ? '停用' : '启用') + '</button></td></tr>');
     }).join('') : '<tr><td colspan="4" class="muted">名单是空的。请新增或批量贴上。</td></tr>';
     $all('#units-table [data-ren]').forEach(function (b) {
@@ -314,23 +336,34 @@
       });
     });
   }
-  /** 学会名单和应用中心的关系：没接统一权限 = 不显示；还没改用 = 对照 + 按钮；已改用 = 说明 */
-  function renderClubsInfo() {
-    var c = lists.clubs, box = $('#clubs-info'), names = function (t, a) { return a.length ? '\n\n' + t + '（' + a.length + '）：' + a.join('、') : ''; };
-    $all('#u-type option').forEach(function (o) { if (o.value === '学会') o.disabled = !!c.on; });
-    if (c.on) $('#u-type').value = '班级';
+  /** 学会、班级和应用中心的关系（各自一格）：没接统一权限 = 不显示；还没改用 = 对照 + 按钮；已改用 = 说明 */
+  function renderCentralInfo() {
+    var c = lists.clubs, k = lists.classes;
+    sourceBox($('#clubs-info'), '学会', c, c.count + ' 个', 'adminConnectClubs',
+      '学会由应用中心统一管理，要加学会、改名称、停用，请到「联课处应用中心 › 系统设定 › 学会」，大约 5 分钟后生效。');
+    var old = k.year && k.year !== k.thisYear ? '（' + k.thisYear + ' 年还没有学生资料，先用 ' + k.year + ' 年的）' : '';
+    sourceBox($('#classes-info'), '班级', k, k.year + ' 年，' + k.count + ' 班' + old, 'adminConnectClasses',
+      '班级照应用中心的学生资料，现在用 ' + k.year + ' 年的' + old + '。每年导入新的学生后，大约 5 分钟自动换成新的班级。');
+    var on = { '学会': c.on, '班级': k.on };
+    $all('#u-type option').forEach(function (o) { o.disabled = !!on[o.value]; });
+    if (on[$('#u-type').value]) $('#u-type').value = c.on ? '班级' : '学会';
+    $('#u-add-row').classList.toggle('hidden', !!(c.on && k.on));   // 两种都由应用中心管：这里没有东西可以加
+  }
+
+  function sourceBox(box, type, c, count, fn, onText) {
+    var names = function (t, a) { return a.length ? '\n\n' + t + '（' + a.length + '）：' + a.join('、') : ''; };
     box.innerHTML = !c.can ? '' : c.on
-      ? '<div class="notice info">学会由应用中心统一管理，要加学会、改名称、停用，请到「联课处应用中心 › 系统设定 › 学会」，大约 5 分钟后生效。这里只管班级。</div>' + (c.error ? '<div class="notice bad">' + esc('现在读不到应用中心的名单，照用上一次读到的：' + c.error) + '</div>' : '')
-      : c.error ? '<div class="notice warn">' + esc('还不能改用应用中心的学会名单：' + c.error) + '</div>'
-      : '<div class="notice info">' + esc('可以改用应用中心的学会名单（' + c.count + ' 个）。' + (c.onlyHere.length || c.onlyCentral.length ? '两边不一样的：' : '两边使用中的学会一样。') +
+      ? '<div class="notice info">' + esc(onText) + '</div>' + (c.error ? '<div class="notice bad">' + esc('现在读不到应用中心的' + type + '，照用上一次读到的：' + c.error) + '</div>' : '')
+      : c.error ? '<div class="notice warn">' + esc('还不能改用应用中心的' + type + '名单：' + c.error) + '</div>'
+      : '<div class="notice info">' + esc('可以改用应用中心的' + type + '名单（' + count + '）。' + (c.onlyHere.length || c.onlyCentral.length ? '两边不一样的：' : '两边使用中的' + type + '一样。') +
           names('只有这里有，改用后老师选不到', c.onlyHere) + names('只有应用中心有，改用后会多出来', c.onlyCentral)) + '</div>' +
-        '<p><button class="btn primary" id="clubs-go" type="button">改用应用中心的名单</button></p>';
-    if ($('#clubs-go')) $('#clubs-go').addEventListener('click', function () {
-      var b = $('#clubs-go');
-      ui.confirm('改用应用中心的学会名单？\n\n· 以后学会只在应用中心改，这里只管班级。\n· 旧投诉记录不会动，照样显示当时的名称。', '改用').then(function (ok) {
+        '<p><button class="btn primary" type="button">改用应用中心的' + type + '名单</button></p>';
+    var b = $('button', box);
+    if (b) b.addEventListener('click', function () {
+      ui.confirm('改用应用中心的' + type + '名单？\n\n· 以后' + type + '只在应用中心改，这里不能改。\n· 旧投诉记录不会动，照样显示当时的名称；写法不同的，统计会分开算。', '改用').then(function (ok) {
         if (!ok) return;
         b.disabled = true;
-        App.api('adminConnectClubs').then(function (l) { setLists(l); loaded.list = false; ui.toast('已改用应用中心的名单。'); }).catch(function (e) { b.disabled = false; fail(e); });
+        App.api(fn).then(function (l) { setLists(l); loaded.list = false; ui.toast('已改用应用中心的' + type + '名单。'); }).catch(function (e) { b.disabled = false; fail(e); });
       });
     });
   }
