@@ -311,14 +311,14 @@
     renderCentralInfo();
     var lock = { '学会': lists.clubs.on, '班级': lists.classes.on };
     var q = norm($('#u-filter').value);
-    var rows = lists.units.filter(function (u) { return !q || norm(u.name).indexOf(q) >= 0 || norm(u.type) === q; });
+    var rows = lists.units.filter(function (u) { return !q || norm(u.name).indexOf(q) >= 0 || norm(u.code).indexOf(q) === 0 || norm(u.type) === q; });
     $('#units-table tbody').innerHTML = rows.length ? rows.map(function (u) {
       var k = esc(u.type) + '" data-name="' + esc(u.name);
-      return '<tr><td data-label="类型">' + esc(u.type) + '</td><td data-label="名称">' + esc(u.name) + '</td>' +
+      return '<tr><td data-label="类型">' + esc(u.type) + '</td><td data-label="编号" class="mono">' + (esc(u.code) || '<span class="muted">—</span>') + '</td><td data-label="名称">' + esc(u.name) + '</td>' +
         '<td data-label="状态">' + (u.enabled ? '<span class="badge s-有效">启用</span>' : '<span class="badge s-已撤回">停用</span>') + '</td>' +
         (lock[u.type] ? '<td class="muted">应用中心管理</td></tr>' : '<td><button class="btn small" type="button" data-ren data-type="' + k + '">改名</button> ' +
         '<button class="btn small" type="button" data-tog="' + (u.enabled ? '0' : '1') + '" data-type="' + k + '">' + (u.enabled ? '停用' : '启用') + '</button></td></tr>');
-    }).join('') : '<tr><td colspan="4" class="muted">名单是空的。请新增或批量贴上。</td></tr>';
+    }).join('') : '<tr><td colspan="5" class="muted">名单是空的。请新增或批量贴上。</td></tr>';
     $all('#units-table [data-ren]').forEach(function (b) {
       b.addEventListener('click', function () {
         var type = b.getAttribute('data-type'), name = b.getAttribute('data-name');

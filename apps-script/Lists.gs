@@ -17,8 +17,10 @@ function listsView_(me) {
     clubs: clubsState_(),
     classes: classesState_(),
     units: unitRows_().map(function (u) {
-      return { name: String(u['名称']), type: String(u['类型']), enabled: parseBool_(u['启用']) !== false };
-    }).sort(function (a, b) { return a.type === b.type ? a.name.localeCompare(b.name, 'zh') : a.type.localeCompare(b.type, 'zh'); }),
+      return { code: String(u['代码'] || ''), name: String(u['名称']), type: String(u['类型']), enabled: parseBool_(u['启用']) !== false };
+    }).sort(function (a, b) {   // 学会有编号（应用中心的）就照编号排，没有的照名称
+      return a.type !== b.type ? a.type.localeCompare(b.type, 'zh') : a.code !== b.code ? (a.code < b.code ? -1 : 1) : a.name.localeCompare(b.name, 'zh');
+    }),
     teachers: readTable_(SHEETS.TEACHERS).rows.map(function (t) {
       return { email: String(t['邮箱']), name: String(t['姓名']), source: String(t['来源'] || ''), added: fmtDay_(t['加入时间']) };
     }).sort(function (a, b) { return a.email.localeCompare(b.email); }),

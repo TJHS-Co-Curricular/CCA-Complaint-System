@@ -186,7 +186,7 @@ function unitRows_() {
     const by = {};
     list.forEach(function (c) { const k = normKey_(c.name); if (!by[k] || (c.on && !by[k].on)) by[k] = c; });
     rows = rows.filter(function (u) { return String(u['类型']) !== '学会'; })
-      .concat(Object.keys(by).map(function (k) { return { '名称': by[k].name, '类型': '学会', '启用': by[k].on ? 'yes' : 'no' }; }));
+      .concat(Object.keys(by).map(function (k) { return { '代码': by[k].code, '名称': by[k].name, '类型': '学会', '启用': by[k].on ? 'yes' : 'no' }; }));
   }
   if (cls) {
     rows = rows.filter(function (u) { return String(u['类型']) !== '班级'; })

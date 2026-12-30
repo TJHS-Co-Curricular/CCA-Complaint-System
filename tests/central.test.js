@@ -168,6 +168,8 @@ test('学会名单：改用前看对照，改用后学会照应用中心、班�
   assert.throws(() => e.call(T1, 'adminConnectClubs'), /只有管理员能用/);
   assert.equal(e.call(C1, 'adminConnectClubs').clubs.on, true);
   assert.deepEqual(names(), ['学测试华乐团', '学测试新学会', '班测试一甲']);
+  assert.deepEqual(e.call(C1, 'adminGetLists').units.map((u) => u.code + u.name).sort(), ['A01测试华乐团', 'B01测试新学会', 'C01测试停用会', '测试一甲'], '名单管理有学会编号');
+  assert.deepEqual(e.call(C1, 'adminGetLists').units.filter((u) => u.type === '学会').map((u) => u.code), ['A01', 'B01', 'C01'], '照编号排');
   ['adminAddUnit', 'adminRenameUnit', 'adminSetUnitEnabled'].forEach((f) => assert.throws(() => e.call(C1, f, '学会', '测试华乐团', '改'), /应用中心统一管理/, f));
   assert.throws(() => e.call(C1, 'adminBatchUnits', '测试二乙,班级\n某会,学会'), /应用中心统一管理/);
   assert.ok(e.call(C1, 'adminAddUnit', '班级', '测试二乙').units.some((u) => u.name === '测试二乙'), '班级照样可以改');
