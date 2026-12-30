@@ -286,14 +286,16 @@
 
   function renderUnits() {
     if (!lists) return;
+    renderClubsInfo();
+    var lock = lists.clubs.on;
     var q = norm($('#u-filter').value);
     var rows = lists.units.filter(function (u) { return !q || norm(u.name).indexOf(q) >= 0 || norm(u.type) === q; });
     $('#units-table tbody').innerHTML = rows.length ? rows.map(function (u) {
       var k = esc(u.type) + '" data-name="' + esc(u.name);
       return '<tr><td data-label="类型">' + esc(u.type) + '</td><td data-label="名称">' + esc(u.name) + '</td>' +
         '<td data-label="状态">' + (u.enabled ? '<span class="badge s-有效">启用</span>' : '<span class="badge s-已撤回">停用</span>') + '</td>' +
-        '<td><button class="btn small" type="button" data-ren data-type="' + k + '">改名</button> ' +
-        '<button class="btn small" type="button" data-tog="' + (u.enabled ? '0' : '1') + '" data-type="' + k + '">' + (u.enabled ? '停用' : '启用') + '</button></td></tr>';
+        (lock && u.type === '学会' ? '<td class="muted">应用中心管理</td></tr>' : '<td><button class="btn small" type="button" data-ren data-type="' + k + '">改名</button> ' +
+        '<button class="btn small" type="button" data-tog="' + (u.enabled ? '0' : '1') + '" data-type="' + k + '">' + (u.enabled ? '停用' : '启用') + '</button></td></tr>');
     }).join('') : '<tr><td colspan="4" class="muted">名单是空的。请新增或批量贴上。</td></tr>';
     $all('#units-table [data-ren]').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -309,6 +311,26 @@
         b.disabled = true;
         App.api('adminSetUnitEnabled', b.getAttribute('data-type'), b.getAttribute('data-name'), b.getAttribute('data-tog') === '1')
           .then(function (l) { setLists(l); loaded.list = false; }).catch(function (e) { b.disabled = false; fail(e); });
+      });
+    });
+  }
+  /** 学会名单和应用中心的关系：没接统一权限 = 不显示；还没改用 = 对照 + 按钮；已改用 = 说明 */
+  function renderClubsInfo() {
+    var c = lists.clubs, box = $('#clubs-info'), names = function (t, a) { return a.length ? '\n\n' + t + '（' + a.length + '）：' + a.join('、') : ''; };
+    $all('#u-type option').forEach(function (o) { if (o.value === '学会') o.disabled = !!c.on; });
+    if (c.on) $('#u-type').value = '班级';
+    box.innerHTML = !c.can ? '' : c.on
+      ? '<div class="notice info">学会由应用中心统一管理，要加学会、改名称、停用，请到「联课处应用中心 › 系统设定 › 学会」，大约 5 分钟后生效。这里只管班级。</div>' + (c.error ? '<div class="notice bad">' + esc('现在读不到应用中心的名单，照用上一次读到的：' + c.error) + '</div>' : '')
+      : c.error ? '<div class="notice warn">' + esc('还不能改用应用中心的学会名单：' + c.error) + '</div>'
+      : '<div class="notice info">' + esc('可以改用应用中心的学会名单（' + c.count + ' 个）。' + (c.onlyHere.length || c.onlyCentral.length ? '两边不一样的：' : '两边使用中的学会一样。') +
+          names('只有这里有，改用后老师选不到', c.onlyHere) + names('只有应用中心有，改用后会多出来', c.onlyCentral)) + '</div>' +
+        '<p><button class="btn primary" id="clubs-go" type="button">改用应用中心的名单</button></p>';
+    if ($('#clubs-go')) $('#clubs-go').addEventListener('click', function () {
+      var b = $('#clubs-go');
+      ui.confirm('改用应用中心的学会名单？\n\n· 以后学会只在应用中心改，这里只管班级。\n· 旧投诉记录不会动，照样显示当时的名称。', '改用').then(function (ok) {
+        if (!ok) return;
+        b.disabled = true;
+        App.api('adminConnectClubs').then(function (l) { setLists(l); loaded.list = false; ui.toast('已改用应用中心的名单。'); }).catch(function (e) { b.disabled = false; fail(e); });
       });
     });
   }

@@ -22,7 +22,7 @@ function adminStats(f) {
     const k = String(r['对象类型']) + '|' + String(r['对象名称']);
     counts[k] = (counts[k] || 0) + 1;
   });
-  const units = readTable_(SHEETS.UNITS).rows;
+  const units = unitRows_();
   const enabled = {};
   units.forEach(function (u) { enabled[String(u['类型']) + '|' + String(u['名称'])] = parseBool_(u['启用']) !== false; });
   if (f.includeZero) {

@@ -147,3 +147,37 @@ test('?id=：只有管理页、格式对才带进网页', () => {
   assert.equal(open(T1, { page: 'admin', id: 'TS2026-001' }), '');
   assert.equal(open(BOSS, { id: 'TS2026-001' }), '');
 });
+
+test('学会名单：改用前看对照，改用后学会照应用中心、班级照本系统；读不到照用上一次的', () => {
+  const e = env(), K = ['组别', '代码', '学会名称', '状态'];
+  e.call(BOSS, 'adminBatchUnits', '测试华乐团,学会\n测试旧名,学会');
+  const names = (who) => e.call(who || T1, 'getTeacherBootstrap').units.map((u) => u.type[0] + u.name).sort();
+  const clear = () => e.g.stubs.CacheService.getScriptCache().remove('clubs:CENTRALCENTRALCENTRAL');
+  const before = names();
+  assert.equal(e.call(BOSS, 'adminGetLists').clubs.can, false);
+  e.connect();
+  assert.match(e.call(C1, 'adminGetLists').clubs.error, /还没有「学会」分页/);
+  assert.throws(() => e.call(C1, 'adminConnectClubs'), /没有改用/);
+  assert.deepEqual(names(), before, '还没按 = 照用自己的');
+  e.g.centralClubs = [K, ['A', 'A01', '测试华乐团', '使用中'], ['B', 'B01', '测试新学会', '使用中'], ['C', 'C01', '测试停用会', '停用'], ['A', 'A01', '重复', '使用中']];
+  const st = e.call(C1, 'adminGetLists').clubs;
+  assert.deepEqual([st.on, st.onlyHere, st.onlyCentral], [false, ['测试旧名'], ['B01 测试新学会']]);
+  assert.throws(() => e.call(T1, 'adminConnectClubs'), /只有管理员能用/);
+  assert.equal(e.call(C1, 'adminConnectClubs').clubs.on, true);
+  assert.deepEqual(names(), ['学测试华乐团', '学测试新学会', '班测试一甲']);
+  ['adminAddUnit', 'adminRenameUnit', 'adminSetUnitEnabled'].forEach((f) => assert.throws(() => e.call(C1, f, '学会', '测试华乐团', '改'), /应用中心统一管理/, f));
+  assert.throws(() => e.call(C1, 'adminBatchUnits', '测试二乙,班级\n某会,学会'), /应用中心统一管理/);
+  assert.ok(e.call(C1, 'adminAddUnit', '班级', '测试二乙').units.some((u) => u.name === '测试二乙'), '班级照样可以改');
+  assert.ok(e.call(C1, 'adminListComplaints').units.some((u) => u.name === '测试停用会' && !u.enabled));
+  assert.ok(e.call(C1, 'adminStats', { includeZero: true }).rows.some((r) => r.name === '测试新学会'));
+  e.g.clubReads = 0; names(); names();
+  assert.equal(e.g.clubReads, 0, '5 分钟内用快取');
+  e.g.centralClubs[2][2] = '测试改了名'; clear();
+  assert.ok(names().includes('学测试改了名'));
+  const now = names(); e.g.centralClubs = null; clear();
+  assert.deepEqual(names(), now, '读不到照用上一次的');
+  e.g.centralClubs = [K]; clear();
+  assert.deepEqual(names(), now, '读到空的也算读不到');
+  e.call(DEPLOYER, 'adminSaveCentralUrl', '');
+  assert.ok(names().includes('学测试旧名'), '清空网址就退回自己的');
+});

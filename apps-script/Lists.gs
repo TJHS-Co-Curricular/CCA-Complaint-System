@@ -1,6 +1,7 @@
 /**
  * Lists.gs — 名单管理（管理员）：班级学会、教师、管理员。
  *  - 班级学会：新增、改名、停用 / 启用、批量贴上（一行「名称,类型」）。停用的不出现在下拉选单，旧记录保留。
+ *    学会改用应用中心的名单后（Central.gs），这里只能改班级。
  *  - 教师：新增 / 更新、批量贴上（一行「邮箱」或「邮箱,姓名」）。被 BLOCKED_EMAIL_REGEX 挡住的账号不能加。
  *  - 姓名一律按邮箱从学校通讯录取，查不到才用管理员手填的（lang-apps-script 第 8 节，维护者定 2026-12-18）。
  *  - 批量贴上：有一行不对就整批不写（全局规范「整批写或整批不写」，维护者定 2026-12-14），回传每行的原因。
@@ -13,7 +14,8 @@ function listsView_(me) {
   const central = centralStatus_(me);
   return {
     central: central,
-    units: readTable_(SHEETS.UNITS).rows.map(function (u) {
+    clubs: clubsState_(),
+    units: unitRows_().map(function (u) {
       return { name: String(u['名称']), type: String(u['类型']), enabled: parseBool_(u['启用']) !== false };
     }).sort(function (a, b) { return a.type === b.type ? a.name.localeCompare(b.name, 'zh') : a.type.localeCompare(b.type, 'zh'); }),
     teachers: readTable_(SHEETS.TEACHERS).rows.map(function (t) {
@@ -61,6 +63,7 @@ function adminGetLists() {
 
 function adminAddUnit(type, name) {
   const c = adminCtx_();
+  clubLocked_(type);
   const n = checkUnitInput_(type, name);
   return withLock_(function () {
     const t = readTable_(SHEETS.UNITS);
@@ -74,6 +77,7 @@ function adminAddUnit(type, name) {
 /** 改名：只改名单。旧记录保留当时的名称（不会自动跟着改）。 */
 function adminRenameUnit(type, oldName, newName) {
   const c = adminCtx_();
+  clubLocked_(type);
   const n = checkUnitInput_(type, newName);
   return withLock_(function () {
     const t = readTable_(SHEETS.UNITS);
@@ -89,6 +93,7 @@ function adminRenameUnit(type, oldName, newName) {
 
 function adminSetUnitEnabled(type, name, enabled) {
   const c = adminCtx_();
+  clubLocked_(type);
   return withLock_(function () {
     const t = readTable_(SHEETS.UNITS);
     const u = findUnit_(t, type, name);
@@ -104,6 +109,7 @@ function adminSetUnitEnabled(type, name, enabled) {
 function adminBatchUnits(text) {
   const c = adminCtx_();
   const p = parseUnitBatch_(text);
+  if (p.items.some(function (it) { return it.type === '学会'; })) clubLocked_('学会');
   if (p.errors.length) return { ok: false, errors: p.errors, lists: listsView_(c.email) };
   return withLock_(function () {
     const t = readTable_(SHEETS.UNITS);

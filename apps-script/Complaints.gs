@@ -42,7 +42,7 @@ function teacherName_(email) {
 }
 
 function activeUnits_() {
-  return readTable_(SHEETS.UNITS).rows
+  return unitRows_()
     .filter(function (u) { return parseBool_(u['启用']) !== false; })
     .map(function (u) { return { name: String(u['名称']), type: String(u['类型']) }; })
     .sort(function (a, b) { return a.name.localeCompare(b.name, 'zh'); });
@@ -241,7 +241,7 @@ function adminListComplaints() {
   const rows = readTable_(SHEETS.COMPLAINTS).rows
     .map(function (r) { return complaintView_(r, c.settings, true, 0, direct); })
     .sort(function (a, b) { return b.timeMs - a.timeMs; });
-  const units = readTable_(SHEETS.UNITS).rows.map(function (u) {
+  const units = unitRows_().map(function (u) {
     return { name: String(u['名称']), type: String(u['类型']), enabled: parseBool_(u['启用']) !== false };
   });
   return { rows: rows, units: units };

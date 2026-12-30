@@ -102,6 +102,112 @@ function closePhotoFolder_(folderId, operator) {
   return warnings;
 }
 
+/* ======================= 学会名单：也从应用中心读（「学会」分页，维护者定 2026-12-18） =======================
+ *  - 「班级学会」里的学会改从应用中心读；班级还是本系统自己管。
+ *  - 一次性开关：管理员看过对照，按「改用应用中心的名单」才开始用（adminConnectClubs）。清空统一权限网址就退回自己的。
+ *  - 读不到 → 照用上一次读到的（和权限相反：老师要照常可以提交）。只读，不写回去。
+ *  - 旧投诉记录存的是当时的学会名称，不会跟着改。
+ */
+
+const CLUBS_TTL = 300;                  // 秒：应用中心改了学会，大约 5 分钟后生效
+const CLUBS_COPY = 'CENTRAL_CLUBS';     // Script Property：上一次读到的名单；有值 = 已经改用
+const CLUBS_LOCKED_MSG = '学会名单由应用中心统一管理，请到「联课处应用中心 › 系统设定 › 学会」改。';
+
+/** 纯计算：「学会」整页的值 → [{code, name, on}]，按代码排。同一代码只认第一行 */
+function clubsParse_(values) {
+  const text = function (x) { return String(x === null || x === undefined ? '' : x).trim(); };
+  const head = ((values || [])[0] || []).map(text), at = {}, seen = {}, out = [];
+  ['代码', '学会名称', '状态'].forEach(function (h) {
+    at[h] = head.indexOf(h);
+    if (at[h] < 0) throw new Error('应用中心的「学会」分页没有「' + h + '」这一栏');
+  });
+  values.slice(1).forEach(function (r) {
+    const code = text(r[at['代码']]).toUpperCase(), name = text(r[at['学会名称']]);
+    if (!code || !name || seen[code]) return;
+    seen[code] = true;
+    out.push({ code: code, name: name, on: text(r[at['状态']]) === '使用中' });
+  });
+  if (!out.length) throw new Error('应用中心的「学会」分页还是空的');
+  return out.sort(function (a, b) { return a.code < b.code ? -1 : a.code > b.code ? 1 : 0; });
+}
+
+/** 直接读（出错会抛错） */
+function clubsFetch_() {
+  const id = centralId_(centralUrl_());
+  if (!id) throw new Error('还没有接上统一权限');
+  const sh = SpreadsheetApp.openById(id).getSheetByName('学会');
+  if (!sh) throw new Error('应用中心还没有「学会」分页，请到那份试算表按一次「初始化 / 修复分页」');
+  return clubsParse_(sh.getDataRange().getValues());
+}
+
+function clubsCopy_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(CLUBS_COPY) || 'null'); } catch (e) { return null; }
+}
+
+/** 已经改用应用中心的名单 → 名单；还没 → null */
+function clubsCentral_() {
+  const copy = clubsCopy_();
+  if (!copy || !centralUrl_()) return null;
+  const key = 'clubs:' + centralId_(centralUrl_()), cache = CacheService.getScriptCache(), hit = cache.get(key);
+  if (hit) return JSON.parse(hit);
+  let list = copy;
+  try {
+    list = clubsFetch_();
+    if (JSON.stringify(list) !== JSON.stringify(copy)) PropertiesService.getScriptProperties().setProperty(CLUBS_COPY, JSON.stringify(list));
+  } catch (e) { console.error('读不到应用中心的学会名单，照用上一次的：' + e.message); }
+  cache.put(key, JSON.stringify(list), CLUBS_TTL);   // 读不到也存：不要每个人打开都再等一次
+  return list;
+}
+
+/** 班级学会（只读用）：班级来自本系统，学会来自应用中心（还没改用 = 全部来自本系统）。同名的学会只留一个，使用中优先 */
+function unitRows_() {
+  const local = readTable_(SHEETS.UNITS).rows, list = clubsCentral_();
+  if (!list) return local;
+  const by = {};
+  list.forEach(function (c) { const k = normKey_(c.name); if (!by[k] || (c.on && !by[k].on)) by[k] = c; });
+  return local.filter(function (u) { return String(u['类型']) !== '学会'; })
+    .concat(Object.keys(by).map(function (k) { return { '名称': by[k].name, '类型': '学会', '启用': by[k].on ? 'yes' : 'no' }; }));
+}
+
+/** 给「名单管理」看：接上没有；还没 → 照名称对照，onlyHere = 只有这里有，onlyCentral = 只有应用中心有 */
+function clubsState_() {
+  if (!centralUrl_()) return { can: false, on: false };
+  const out = { can: true, on: !!clubsCopy_(), error: '', count: 0, onlyHere: [], onlyCentral: [] };
+  try {
+    const list = clubsFetch_(), theirs = {}, mine = {};
+    out.count = list.length;
+    if (out.on) return out;
+    list.forEach(function (c) { if (c.on) theirs[normKey_(c.name)] = true; });
+    readTable_(SHEETS.UNITS).rows.forEach(function (u) {
+      if (String(u['类型']) !== '学会' || parseBool_(u['启用']) === false) return;
+      mine[normKey_(u['名称'])] = true;
+      if (!theirs[normKey_(u['名称'])]) out.onlyHere.push(String(u['名称']));
+    });
+    out.onlyCentral = list.filter(function (c) { return c.on && !mine[normKey_(c.name)]; }).map(function (c) { return c.code + ' ' + c.name; });
+  } catch (e) { out.error = e.message; }
+  return out;
+}
+
+/** 学会由应用中心管理时，不让从这里改 */
+function clubLocked_(type) {
+  if (type === '学会' && clubsCentral_()) throw userError_(CLUBS_LOCKED_MSG);
+}
+
+/* ======================= 给网页调用（管理员） ======================= */
+
+/** 改用应用中心的学会名单（只做一次） */
+function adminConnectClubs() {
+  const c = adminCtx_();
+  return withLock_(function () {
+    if (clubsCentral_()) throw userError_('已经改用应用中心的名单了。');
+    let list;
+    try { list = clubsFetch_(); } catch (e) { throw userError_('没有改用。' + e.message); }
+    PropertiesService.getScriptProperties().setProperty(CLUBS_COPY, JSON.stringify(list));
+    log_(c.email, '名单·班级学会', '', '学会改用应用中心的名单（' + list.length + ' 个）');
+    return listsView_(c.email);
+  });
+}
+
 /* ======================= 给网页调用（系统账号） ======================= */
 
 /** 接上 / 换 / 清空统一权限试算表的网址。接上时收回照片文件夹的查看者权限，清空时照旧名单加回去。 */
