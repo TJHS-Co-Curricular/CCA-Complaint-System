@@ -6,7 +6,7 @@
  * 不要手改版本号：用 node push.js 发布，它会改 APP_VERSION / APP_DATE、CHANGELOG、README。
  */
 
-var APP_VERSION = '1.9.0';
+var APP_VERSION = '1.10.0';
 var APP_DATE = '2026-12-30';
 /** 中文程序名：网页标题、页脚用 */
 var APP_TITLE = '循人中学联课活动处 · 班级/学会投诉记录系统';
@@ -79,7 +79,7 @@ function inspectSpreadsheet_(id) {
 function adminGetSettings() {
   const c = adminCtx_();
   const s = c.settings;
-  const out = { values: {}, defs: SETTINGS_DEF, warnings: s._warnings || [] };
+  const out = { values: {}, defs: SETTINGS_DEF, warnings: s._warnings || [], isSystem: c.email === systemEmail_() };
   SETTINGS_DEF.forEach(function (d) {
     const v = s[d.key];
     out.values[d.key] = settingText_(d, v);
@@ -114,6 +114,8 @@ function adminSaveSettings(input, old0) {
   const old = props.getProperties();
   const changed = SETTINGS_DEF.filter(function (d) { return String(old[d.key] == null ? '' : old[d.key]) !== v.values[d.key]; });
   if (!changed.length) return { changed: [], warnings: [] };
+  const no = changed.filter(function (d) { return d.ownerOnly; }).map(function (d) { return d.label; });
+  if (no.length && c.email !== systemEmail_()) throw userError_('没有保存。只有系统账号可以改：' + no.join('、') + '。');
 
   const warnings = [];
   let rootInfo = null;

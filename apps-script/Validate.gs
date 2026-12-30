@@ -301,8 +301,8 @@ function parseTeacherBatch_(text, blockedPattern, fallbackPattern) {
 /* ---------- 系统设定 ---------- */
 
 const SETTINGS_DEF = [
-  { key: 'ROOT_FOLDER_ID', label: '照片根文件夹 ID', type: 'driveId', def: '' },
-  { key: 'SPREADSHEET_ID', label: '数据库 Sheet ID', type: 'driveId', def: '' },
+  { key: 'ROOT_FOLDER_ID', label: '照片根文件夹 ID', type: 'driveId', def: '', ownerOnly: true },   // 只有系统账号能改：填错照片、资料会存到别处（维护者定 2026-12-31）
+  { key: 'SPREADSHEET_ID', label: '数据库 Sheet ID', type: 'driveId', def: '', ownerOnly: true },
   { key: 'MAX_PHOTOS', label: '每则最多几张照片', type: 'int', min: 1, max: LIMITS.PHOTO_HARD_MAX, def: '3' },
   { key: 'MIN_PHOTOS', label: '每则至少几张照片', type: 'int', min: 1, max: LIMITS.PHOTO_HARD_MAX, def: '1' },
   { key: 'WITHDRAW_DAYS', label: '提交后几天内可以撤回（0 = 不能撤回）', type: 'int', min: 0, max: LIMITS.WITHDRAW_HARD_MAX, def: '3' },

@@ -98,7 +98,9 @@ test('接上后：再跑 setup()、换根文件夹，都不会把查看者加回
   const s = e.call(C1, 'adminGetSettings').values;
   s.ROOT_FOLDER_ID = 'NEWFOLDER_TEST';
   s.SPREADSHEET_ID = 'SHEET_TEST';
-  e.call(C1, 'adminSaveSettings', s);
+  assert.throws(() => e.call(C1, 'adminSaveSettings', s), /只有系统账号可以改：照片根文件夹 ID/);   // 维护者定 2026-12-31
+  assert.notEqual(e.g.props._store.ROOT_FOLDER_ID, 'NEWFOLDER_TEST');
+  e.call(DEPLOYER, 'adminSaveSettings', s);
   assert.equal(e.g.props._store.ROOT_FOLDER_ID, 'NEWFOLDER_TEST');
   assert.deepEqual(e.readers(), []);
 });

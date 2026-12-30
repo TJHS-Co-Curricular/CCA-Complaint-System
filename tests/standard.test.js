@@ -273,3 +273,14 @@ test('设定页：保存要先有改动才能按；别人刚改过同一项就�
   assert.deepEqual(e.call(BOSS, 'adminSaveSettings', Object.assign({}, old, { MAX_PHOTOS: '4' }), old).changed, ['MAX_PHOTOS']);
   assert.deepEqual([p.WITHDRAW_DAYS, p.MAX_PHOTOS], ['7', '4']);
 });
+
+test('设定页：照片根文件夹、数据库 Sheet 只有系统账号能改，别人看到灰格（维护者定 2026-12-31）', () => {
+  const e = env();
+  const g = e.call(BOSS, 'adminGetSettings');
+  assert.equal(g.isSystem, false);
+  assert.equal(e.call(DEPLOYER, 'adminGetSettings').isSystem, true);
+  assert.deepEqual(g.defs.filter((d) => d.ownerOnly).map((d) => d.key), ['ROOT_FOLDER_ID', 'SPREADSHEET_ID']);
+  const js = read('JsAdmin.html');
+  assert.match(js, /ro = d\.ownerOnly && !s\.isSystem/);
+  assert.match(js, /ro \? ' disabled title="要用系统账号登入才能填"'/);
+});

@@ -563,12 +563,12 @@
           (root.warning ? '<div class="notice bad">' + esc(root.warning) + '</div>' : '')
         : '<div class="notice bad">照片根文件夹有问题：' + esc(root.reason) + '</div>';
       $('#set-form').innerHTML = s.defs.map(function (d) {
-        var v = s.values[d.key];
+        var v = s.values[d.key], ro = d.ownerOnly && !s.isSystem;   // 只有系统账号能改的，别人看得到、改不了（后端也会挡）
         var input = d.type === 'bool'
           ? '<select id="set-' + d.key + '"><option value="yes"' + (v === 'yes' ? ' selected' : '') + '>开放</option><option value="no"' + (v === 'no' ? ' selected' : '') + '>关闭</option></select>'
           : '<input type="' + (d.type === 'int' ? 'number' : 'text') + '" id="set-' + d.key + '" value="' + esc(v) + '"' +
-            (d.type === 'int' ? ' min="' + d.min + '" max="' + d.max + '"' : '') + '>';
-        return '<div class="field"><label for="set-' + d.key + '">' + esc(d.label) + ' <span class="muted mono">' + esc(d.key) + '</span></label>' + input +
+            (d.type === 'int' ? ' min="' + d.min + '" max="' + d.max + '"' : '') + (ro ? ' disabled title="要用系统账号登入才能填"' : '') + '>';
+        return '<div class="field"><label for="set-' + d.key + '">' + esc(d.label) + ' <span class="muted mono">' + esc(d.key) + '</span></label>' + input + (ro ? '<div class="hint">要用系统账号登入才能填。</div>' : '') +
           (d.key === 'BLOCKED_EMAIL_REGEX' ? '<div class="hint">符合的账号只会看到「本系统仅供教师使用」。默认 <span class="mono">^a\\d+@</span>（a 加数字开头的学生账号）。留空 = 不挡任何人。</div>' : '') +
           (d.key === 'ROOT_FOLDER_ID' ? '<div class="hint">保存前会检查：文件夹存在、部署者有编辑权限。没接上统一权限时，换了文件夹会把所有管理员加成新文件夹的查看者。</div>' : '') +
           '</div>';
