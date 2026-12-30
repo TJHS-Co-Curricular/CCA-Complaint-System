@@ -94,6 +94,8 @@ class FakeSpreadsheet {
   insertSheet(n) { const s = new FakeSheet(this.g, n); this.sheets.push(s); return s; }
   getSheets() { return this.sheets.slice(); }
   getName() { return '测试数据库'; }
+  getId() { return 'SHEET_TEST'; }
+  getOwner() { return this.g.owner ? { getEmail: () => this.g.owner } : null; }
   getUrl() { return 'https://docs.google.com/spreadsheets/d/SHEET_TEST/edit'; }
   setSpreadsheetTimeZone() {}
 }
@@ -176,7 +178,7 @@ function fakeCache() {
 function fakeGoogle(opts) {
   opts = opts || {};
   let me = opts.me || '';
-  const g = { me: () => me, effective: () => DEPLOYER };
+  const g = { me: () => me, effective: () => out.effective || DEPLOYER, owner: DEPLOYER };
   const ss = new FakeSpreadsheet(g);
   const drive = fakeDrive();
   const props = fakeProps(Object.assign({
@@ -185,18 +187,25 @@ function fakeGoogle(opts) {
   const cache = fakeCache();
   const triggers = [];
   // centralSet = 应用中心「设定」；centralYears = 「年份」（没有 = 还没有这个分页）；auth = 授权状态
-  const out = { central: null, centralReads: 0, centralSet: [['项目', '值'], ['共用格式版本', 1]], centralYears: null, auth: 'NOT_REQUIRED', perms: [] };
+  const out = { central: null, centralReads: 0, centralSet: [['项目', '值'], ['共用格式版本', 1]], centralYears: null, auth: 'NOT_REQUIRED', perms: [],
+    bound: !!opts.bound, effective: '', alerts: [], menu: null };   // bound = 程序绑在试算表；effective = 按选单时执行的人
   // 假的学校通讯录：{ 邮箱: Google 上显示的名字 }；dir.fail = true 模拟查询出错；dir.calls 记查了几次
   const dir = { people: Object.assign({}, opts.directory || {}), fail: false, calls: 0, listCalls: 0 };
   const stubs = {
     Session: {
       getActiveUser: () => ({ getEmail: () => me }),
-      getEffectiveUser: () => ({ getEmail: () => DEPLOYER }),
+      getEffectiveUser: () => ({ getEmail: () => g.effective() }),
       getScriptTimeZone: () => 'Asia/Kuala_Lumpur'
     },
     PropertiesService: props,
     // 假的「联课处应用中心」（统一权限）：out.central = 「权限」整页的值；没有 = 打不开。ID 以 CENTRAL 开头的才是它
     SpreadsheetApp: {
+      getActiveSpreadsheet: () => (out.bound ? ss : null),
+      getUi: () => {
+        if (!out.bound) throw new Error('Cannot call SpreadsheetApp.getUi() from this context.');
+        const m = { addItem: (t, fn) => { out.menu.items.push([t, fn]); return m; }, addToUi() {} };
+        return { alert: (s) => out.alerts.push(s), createMenu: (name) => { out.menu = { name, items: [] }; return m; } };
+      },
       openById: (id) => {
         // 应用中心的学生资料试算表：out.students = 「学生」整页的值；readCols 记读了哪几栏
         if (/^STUDENT/.test(id)) {

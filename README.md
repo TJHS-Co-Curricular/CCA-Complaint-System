@@ -38,12 +38,13 @@ clasp login
 程序都在 `apps-script` 文件夹（clasp 只上传这个文件夹）。
 
 - **已经有 Apps Script 项目**：把 `apps-script\.clasp.json.example` 复制成 `apps-script\.clasp.json`，把 `scriptId` 换成项目的 ID（Apps Script 编辑器 →「项目设置」→「脚本 ID」），`rootDir` 保持空白 `""`。
-- **全新的项目**：在 `apps-script` 文件夹里执行 `clasp create --type standalone --title "投诉记录系统"`，确认产生的 `apps-script\.clasp.json` 里 `rootDir` 是空白 `""`（不是完整路径）。
+- **全新的项目**：打开第 1 步的试算表 → 扩展程序 › Apps Script（这样建立的程序才会在试算表上有选单），再照上一点填它的脚本 ID。
+- **还是旧的独立脚本**（试算表上没有「投诉记录系统」选单）：照 [docs/move-to-bound-script.md](docs/move-to-bound-script.md) 搬一次。
 
 推送（在项目文件夹执行；会先跑测试，再加版本号、push、核对线上版本）：
 
 ```powershell
-node push.js "第一次上传"
+node push.js --manifest "第一次上传"
 ```
 
 ### 3. 填 Script Properties，执行 `setup()`
@@ -84,12 +85,13 @@ node push.js "第一次上传"
 3. 编辑器「部署」→「管理部署」→ 选原本的部署 → 铅笔图标 →「版本」选「新版本」→「部署」。
    **每个部署都要；永远「编辑」旧部署，不要新建**（网址会变）。**网址不变**，老师不用换链接。
 4. **不要用 `clasp deploy`**（会把部署的访问设定改掉），也不要直接 `clasp push`。
-5. 改了 `appsscript.json` 的权限范围时，用 `node push.js --manifest "…"`，之后在编辑器执行一次 `appMenuAuth` 重新授权（见下面「检查 / 更新授权」）。
+5. 改了 `appsscript.json` 的权限范围时，用 `node push.js --manifest "…"`，之后在试算表选单按一次「检查 / 更新授权」（见下面「检查 / 更新授权」）。
 
 ### 检查 / 更新授权
 
-程序加了新权限，或觉得哪里读不到时，用**公用账号**：打开 Apps Script 编辑器 → `Setup.gs` → 上方函数选 `appMenuAuth` →「执行」。
-Google 跳出「需要授权」就按「允许」（不用先解除授权）。结果看下面的「执行日志」，一样一行：✔ 能用、✘ 要处理、・ 提醒。
+程序加了新权限，或觉得哪里读不到时，用**公用账号**打开数据库试算表 → 上面选单「投诉记录系统」→「检查 / 更新授权」。
+Google 跳出「需要授权」就按「允许」（不用先解除授权）。结果会弹出来，一样一行：✔ 能用、✘ 要处理、・ 提醒。
+还没搬进试算表时没有选单：打开 Apps Script 编辑器 → `Setup.gs` → 选 `appMenuAuth` →「执行」，看「执行日志」。
 
 ---
 

@@ -62,9 +62,20 @@ function isAdmin_(email) {
   return !!adminSet_()[normEmail_(email)];
 }
 
-/** 是不是部署者本人（在 Apps Script 编辑器里执行 setup() 时成立）。 */
+/** 程序绑在哪一份试算表（扩展程序 › Apps Script 建立的）；独立脚本 = null */
+function boundSs_() {
+  try { return SpreadsheetApp.getActiveSpreadsheet() || null; } catch (e) { return null; }
+}
+
+/**
+ * 是不是系统账号本人（在编辑器执行 setup()、或按试算表选单时成立）。
+ * 按选单时「执行的人」就是按的人，谁按都会成立；所以绑在试算表的程序，还要是试算表的拥有者。
+ */
 function isDeployer_() {
   const eff = normEmail_(Session.getEffectiveUser().getEmail());
   const act = currentEmail_();
-  return !!eff && eff === act;
+  if (!eff || eff !== act) return false;
+  const ss = boundSs_();
+  if (!ss) return true;
+  try { const o = ss.getOwner(); return !!o && normEmail_(o.getEmail()) === act; } catch (e) { return false; }
 }

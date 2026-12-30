@@ -189,6 +189,44 @@ test('检查 / 更新授权：还没授权给网址；一样坏了只标那一�
   assert.match(off.call(DEPLOYER, 'appMenuAuth'), /・ 联课处应用中心：还没接上/);
 });
 
+/* ---------- 试算表选单（照联课处应用中心，维护者定 2026-12-30） ---------- */
+
+test('选单：和应用中心一样两项；系统账号按了弹出结果，初始化只补不改', () => {
+  const e = env();
+  e.g.bound = true;
+  e.g.setMe(DEPLOYER); e.get('onOpen')();
+  assert.deepEqual(e.g.menu, { name: '投诉记录系统', items: [['初始化 / 修复分页', 'appMenuInit'], ['检查 / 更新授权', 'appMenuAuth']] });
+  e.call(DEPLOYER, 'appMenuAuth');
+  assert.match(e.g.alerts.pop(), /✔ 数据库 Sheet/);
+  const rows = e.sheet('投诉记录').objects();
+  e.call(DEPLOYER, 'appMenuInit');
+  assert.match(e.g.alerts.pop(), /^完成。/);
+  assert.deepEqual(e.sheet('投诉记录').objects(), rows);
+  assert.ok(JSON.parse(read('appsscript.json')).oauthScopes.includes('https://www.googleapis.com/auth/script.container.ui'));
+});
+
+test('选单：执行的人 = 按的人，所以要是试算表拥有者；别的编辑者、管理员、查不到拥有者都挡下，资料不变', () => {
+  const e = env();
+  e.g.bound = true;
+  const before = e.dump();
+  [T1, BOSS].forEach((x) => { e.g.effective = x; ['appMenuInit', 'appMenuAuth', 'setup'].forEach((f) => assert.throws(() => e.call(x, f), /只有/, x + ' ' + f)); });
+  e.g.effective = ''; e.g.ss.g.owner = '';
+  ['appMenuInit', 'appMenuAuth'].forEach((f) => assert.throws(() => e.call(DEPLOYER, f), /只有/));
+  assert.equal(e.dump(), before);
+  assert.equal(e.g.alerts.length, 0);
+});
+
+test('选单：没填 SPREADSHEET_ID 就用这一份；填了别的试算表就停下来说明', () => {
+  const e = env();
+  e.g.bound = true;
+  delete e.g.props._store.SPREADSHEET_ID;
+  e.call(DEPLOYER, 'appMenuInit');
+  assert.equal(e.g.props._store.SPREADSHEET_ID, 'SHEET_TEST');
+  e.g.props._store.SPREADSHEET_ID = 'OTHER_SHEET';
+  assert.throws(() => e.call(DEPLOYER, 'appMenuInit'), /不是这一份试算表/);
+  assert.match(e.call(DEPLOYER, 'appMenuAuth'), /✘ 脚本属性 SPREADSHEET_ID 不是这一份/);
+});
+
 /* ---------- 班级从应用中心的学生资料整理（维护者定 2026-12-30） ---------- */
 
 const SH = ['学号', '年份', '姓名', '班级'];

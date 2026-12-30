@@ -13,10 +13,11 @@ const htmlFiles = fs.readdirSync(SRC).filter((f) => f.endsWith('.html'));
 /**
  * 网页叫得到、但不是靠 ctx_() / adminCtx_() 检查身份的函数（各有自己的检查）：
  *  - doGet：网页入口，里面调用 ctx_() 决定显示哪一页
+ *  - onOpen：打开试算表时加选单，不碰资料
  *  - setup：第一行检查「是不是部署者本人」
  *  - cleanupTempUploads：触发器叫的（不能改名）；检查触发器 ID / 部署者，否则 adminCtx_()
  */
-const PUBLIC_OK = ['doGet', 'setup', 'cleanupTempUploads'];
+const PUBLIC_OK = ['doGet', 'onOpen', 'setup', 'cleanupTempUploads'];
 
 test('规矩：网页叫得到的函数（名字不以 _ 结尾）头 3 行都检查身份', () => {
   const bad = [];

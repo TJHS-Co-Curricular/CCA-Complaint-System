@@ -1,5 +1,7 @@
 /**
- * Setup.gs — 第一次安装：在 Apps Script 编辑器里执行 setup()。
+ * Setup.gs — 试算表选单、第一次安装。和联课处应用中心一样：试算表上面的选单（项目名称）有
+ * 「初始化 / 修复分页」和「检查 / 更新授权」（维护者定 2026-12-30）。程序要绑在数据库试算表里才有选单；
+ * 还是独立脚本时，照旧在编辑器执行 setup()、appMenuAuth()。setup() 做的事：
  *  1. 在 SPREADSHEET_ID 指定的 Sheet 建立所有工作表和标题行（已有的不动，只补缺的标题）。
  *  2. 写入默认设置（只补缺的，不改已经写的值）。
  *  3. 没接上统一权限、而且 BOOTSTRAP_ADMIN 有设定时，加进「管理员」表，并加成照片根文件夹的查看者。
@@ -7,13 +9,42 @@
  *  5. 锁住全部工作表：只有部署者（联课处公用账号）能直接改；老师和管理员一律经过网页。
  * 可以重复执行，不会弄坏已有的资料。
  *
- * 检查 / 更新授权：选 appMenuAuth 按「执行」（程序加了新权限后用，不用到 Google 账号解除授权再重来）。
+ * 检查 / 更新授权：程序加了新权限后按，不用到 Google 账号解除授权再重来。
  */
 
+/** 打开试算表时加选单（简单触发器，不碰任何资料） */
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu(APP_SHORT)
+    .addItem('初始化 / 修复分页', 'appMenuInit')
+    .addItem('检查 / 更新授权', 'appMenuAuth')
+    .addToUi();
+}
+
+function appMenuInit() {
+  adminCtx_();
+  tell_('完成。\n· ' + setup().join('\n· ') + '\n\n请用网页修改资料，不要直接改分页。');   // setup() 第一行检查是不是系统账号
+}
+
+/** 结果弹出来给人看；没有试算表画面（独立脚本、在编辑器执行）时看执行日志 */
+function tell_(text) {
+  console.log(text);
+  if (!boundSs_()) return;
+  try { SpreadsheetApp.getUi().alert(text); } catch (e) { /* 没有画面：上面已经写进执行日志 */ }
+}
+
 function setup() {
-  if (!isDeployer_()) throw userError_('只有部署者可以在 Apps Script 编辑器里执行 setup()。');
+  if (!isDeployer_()) throw userError_('只有部署者（系统账号，也是试算表的拥有者）可以初始化。');
   const props = PropertiesService.getScriptProperties();
   const report = [];
+
+  // 0. 绑在试算表里：那一份就是数据库，不用手填 ID；已经填了别的就停下来，不要两份混着用
+  const bound = boundSs_(), hasId = props.getProperty('SPREADSHEET_ID');
+  if (bound && !hasId) {
+    props.setProperty('SPREADSHEET_ID', bound.getId());
+    report.push('数据库 = 这一份试算表');
+  } else if (bound && hasId !== bound.getId()) {
+    throw userError_('没有初始化。脚本属性 SPREADSHEET_ID 填的不是这一份试算表。请：改成这一份的 ID，或删掉那一项再按一次。');
+  }
 
   // 1. 默认设置：只补不改
   const existing = props.getProperties();
@@ -123,15 +154,15 @@ function protectAllSheets_(ss) {
 }
 
 /* ======================= 检查 / 更新授权（维护者定 2026-12-30） =======================
- * 独立脚本没有试算表选单：在 Apps Script 编辑器选 appMenuAuth 按「执行」，结果看下面的「执行日志」。
+ * 试算表选单「检查 / 更新授权」，结果弹出来；独立脚本没有选单，在编辑器选 appMenuAuth 按「执行」，看「执行日志」。
  * 还没授权时 Google 会先自己跳出「需要授权」（所有权限一次问完），允许之后程序把每样服务实际用一次。
  */
 
 function appMenuAuth() {
-  const c = adminCtx_();
-  if (c.email !== systemEmail_()) throw userError_('只有系统账号（部署者）可以检查授权。');
+  adminCtx_();
+  if (!isDeployer_()) throw userError_('只有系统账号（部署者）可以检查授权。');
   const text = authReport_();
-  console.log(text);
+  tell_(text);
   return text;
 }
 
@@ -148,6 +179,9 @@ function authReport_() {
 
   const db = inspectSpreadsheet_(props.getProperty('SPREADSHEET_ID'));
   if (db.ok) yes('数据库 Sheet：读得到，工作表齐全'); else no('数据库 Sheet：' + db.reason);
+
+  const bound = boundSs_();
+  if (bound && bound.getId() !== props.getProperty('SPREADSHEET_ID')) no('脚本属性 SPREADSHEET_ID 不是这一份试算表：网页的资料存在别的试算表');
 
   const url = centralUrl_();
   if (!url) note('联课处应用中心：还没接上（名单管理 › 管理员 最下面的网址没填）');

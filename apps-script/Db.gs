@@ -38,7 +38,7 @@ function ss_() {
 function sheet_(def) {
   if (sheetMemo_[def.name]) return sheetMemo_[def.name];
   const sh = ss_().getSheetByName(def.name);
-  if (!sh) throw userError_('数据库缺少工作表「' + def.name + '」。请：部署者在 Apps Script 编辑器执行一次 setup()。');
+  if (!sh) throw userError_('数据库缺少工作表「' + def.name + '」。请：系统账号在试算表选单按一次「初始化 / 修复分页」（没有选单就在编辑器执行 setup()）。');
   sheetMemo_[def.name] = sh;
   return sh;
 }
