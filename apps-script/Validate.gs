@@ -298,7 +298,7 @@ function parseTeacherBatch_(text, blockedPattern, fallbackPattern) {
   return { items: items, errors: errors };
 }
 
-/* ---------- 系统设置 ---------- */
+/* ---------- 系统设定 ---------- */
 
 const SETTINGS_DEF = [
   { key: 'ROOT_FOLDER_ID', label: '照片根文件夹 ID', type: 'driveId', def: '' },
@@ -357,7 +357,7 @@ function normalizeSettings_(raw) {
 }
 
 /**
- * 检查管理员在「系统设置」页送来的值（不含 Drive 检查）。
+ * 检查管理员在「系统设定」页送来的值（不含 Drive 检查）。
  * 回传 { values:{key: 要保存的文字}, errors:[中文] }。
  */
 function validateSettingsInput_(input) {

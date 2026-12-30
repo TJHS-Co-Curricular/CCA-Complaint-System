@@ -1,12 +1,12 @@
 /**
- * Config.gs — 版本号、程序名；系统设置（存在 Script Properties）。
- * 读取（缺的、写错的用默认值）、管理员在「系统设置」页修改（先验证再保存）、验证根文件夹和 Sheet。
+ * Config.gs — 版本号、程序名；系统设定（存在 Script Properties）。
+ * 读取（缺的、写错的用默认值）、管理员在「系统设定」页修改（先验证再保存）、验证根文件夹和 Sheet。
  *
  * 版本号只有这一个来源（全局规范 30-version-changelog.md）：网页页脚、日志都读这里，不准别处写死。
  * 不要手改版本号：用 node push.js 发布，它会改 APP_VERSION / APP_DATE、CHANGELOG、README。
  */
 
-var APP_VERSION = '1.8.1';
+var APP_VERSION = '1.9.0';
 var APP_DATE = '2026-12-30';
 /** 中文程序名：网页标题、页脚用 */
 var APP_TITLE = '循人中学联课活动处 · 班级/学会投诉记录系统';
@@ -75,14 +75,14 @@ function inspectSpreadsheet_(id) {
 
 /* ======================= 给网页调用（管理员） ======================= */
 
-/** 系统设置页：目前的设置、根文件夹名称和链接、暂存照片数量。 */
+/** 系统设定页：目前的设置、根文件夹名称和链接、暂存照片数量。 */
 function adminGetSettings() {
   const c = adminCtx_();
   const s = c.settings;
   const out = { values: {}, defs: SETTINGS_DEF, warnings: s._warnings || [] };
   SETTINGS_DEF.forEach(function (d) {
     const v = s[d.key];
-    out.values[d.key] = d.type === 'bool' ? (v ? 'yes' : 'no') : String(v);
+    out.values[d.key] = settingText_(d, v);
   });
   out.photoDirect = photoDirect_(c);   // 接上统一权限后，只有系统账号打得开照片文件夹
   out.root = s.ROOT_FOLDER_ID ? inspectRootFolder_(s.ROOT_FOLDER_ID) : { ok: false, reason: '还没设置' };
@@ -91,9 +91,23 @@ function adminGetSettings() {
   return out;
 }
 
-/** 保存设置：先全部验证，有一项不合格就整份不保存。 */
-function adminSaveSettings(input) {
+/** 一项设置在网页上的写法（adminGetSettings 送出去、保存时比对都用它） */
+function settingText_(d, v) {
+  return d.type === 'bool' ? (v ? 'yes' : 'no') : String(v);
+}
+
+/** 保存设置：先全部验证，有一项不合格就整份不保存。old = 网页打开时的值：要改的那一项别人刚改过就挡下 */
+function adminSaveSettings(input, old0) {
   const c = adminCtx_();
+  if (old0) {
+    const clash = SETTINGS_DEF.filter(function (d) {
+      return input && input[d.key] !== old0[d.key] && settingText_(d, c.settings[d.key]) !== String(old0[d.key]);
+    }).map(function (d) { return d.label; });
+    if (clash.length) throw userError_('没有保存。别人刚改过：' + clash.join('、') + '。请按「重新载入」再改。');
+    // 我没动的那几项用现在的值，不要拿打开网页时的旧值盖掉别人的修改
+    input = Object.assign({}, input);
+    SETTINGS_DEF.forEach(function (d) { if (input[d.key] === old0[d.key]) input[d.key] = settingText_(d, c.settings[d.key]); });
+  }
   const v = validateSettingsInput_(input || {});
   if (v.errors.length) throw userError_('没有保存。请修正：\n· ' + v.errors.join('\n· '));
   const props = PropertiesService.getScriptProperties();

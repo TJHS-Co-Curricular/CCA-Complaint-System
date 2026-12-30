@@ -149,7 +149,7 @@ function complaintForViewer_(c, id) {
   return row;
 }
 
-/** 暂存文件夹的状况（系统设置页显示）。 */
+/** 暂存文件夹的状况（系统设定页显示）。 */
 function tempStatus_() {
   const it = tempFolder_().getFiles();
   const now = Date.now();
@@ -177,7 +177,7 @@ function uploadTempPhoto(req) {
   requireYearOpen_(yearOf_(new Date()));   // 先挡下，不要让老师传完照片才知道
   req = req || {};
   const token = String(req.token || '');
-  if (!TOKEN_RE.test(token)) throw userError_('上传批次编号不对，请重新整理网页再试。');
+  if (!TOKEN_RE.test(token)) throw userError_('上传批次编号不对，请重新载入网页再试。');
   const seq = parseInt(req.seq, 10);
   if (!(seq >= 1 && seq <= c.settings.MAX_PHOTOS)) throw userError_('照片序号不对（最多 ' + c.settings.MAX_PHOTOS + ' 张）。');
 

@@ -248,3 +248,28 @@ test('班级：跨年自动换（同一版学生资料也会重新看是哪一�
   e.g.cache._map.clear();
   assert.ok(e.call(T1, 'getTeacherBootstrap').units.some((u) => u.name === '今年班'));
 });
+
+/* ---------- 外观和设定页跟其他联课处系统一致（70-web-ui 第 7 节，维护者定 2026-12-30） ---------- */
+
+test('外观：校蓝主色、浅蓝灰底，亮暗两套都不再有绿色；用词是「系统设定」「重新载入」', () => {
+  const th = read('Theme.html');
+  ['--accent: #1f4e79', '--bg: #f5f7fa', '--bar-bg: #12304d', '--bar-gold: #d9b15a'].forEach((x) => assert.ok(th.includes(x), x));
+  assert.equal(th.split('--accent: #3f7fbf').length, 3, '深色两段一样');
+  assert.doesNotMatch(th, /#2f6f5e|#5fb39a|#f5f5f2|#161716/i);
+  fs.readdirSync(SRC).forEach((f) => assert.doesNotMatch(read(f), /系统设置|重新整理/, f));
+});
+
+test('设定页：保存要先有改动才能按；别人刚改过同一项就挡下；没动的项目不会盖掉别人的修改', () => {
+  assert.match(read('PageAdmin.html'), /id="set-save" type="button" disabled>保存</);
+  const e = env(), a = e.call(BOSS, 'adminGetSettings').values, p = e.g.props._store;
+  // 测试环境的文件夹 ID 太短，换成格式对的
+  const fix = (v) => Object.assign({}, v, { SPREADSHEET_ID: 'SHEET_TEST' });
+  const id = a.ROOT_FOLDER_ID.length < 10 ? 'NEWFOLDER_TEST' : a.ROOT_FOLDER_ID;
+  p.ROOT_FOLDER_ID = id;
+  const old = fix(Object.assign({}, a, { ROOT_FOLDER_ID: id }));
+  e.call(DEPLOYER, 'adminSaveSettings', Object.assign({}, old, { WITHDRAW_DAYS: '7' }), old);   // 别人先改了撤回天数
+  assert.throws(() => e.call(BOSS, 'adminSaveSettings', Object.assign({}, old, { WITHDRAW_DAYS: '5' }), old), /别人刚改过：提交后几天内可以撤回/);
+  assert.equal(p.WITHDRAW_DAYS, '7');
+  assert.deepEqual(e.call(BOSS, 'adminSaveSettings', Object.assign({}, old, { MAX_PHOTOS: '4' }), old).changed, ['MAX_PHOTOS']);
+  assert.deepEqual([p.WITHDRAW_DAYS, p.MAX_PHOTOS], ['7', '4']);
+});

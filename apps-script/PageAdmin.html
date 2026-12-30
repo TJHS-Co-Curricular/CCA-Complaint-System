@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- PageAdmin.html — 管理页面（?page=admin）：投诉总览、统计、名单管理、系统设置、操作日志。逻辑在 JsAdmin.html。 -->
+<!-- PageAdmin.html — 管理页面（?page=admin）：投诉总览、统计、名单管理、系统设定、操作日志。逻辑在 JsAdmin.html。 -->
 <html lang="zh-CN">
 <head>
   <base target="_top">
@@ -25,7 +25,7 @@
       <button class="tab" data-tab="list" type="button">投诉总览</button>
       <button class="tab" data-tab="stats" type="button">统计</button>
       <button class="tab" data-tab="lists" type="button">名单管理</button>
-      <button class="tab" data-tab="settings" type="button">系统设置</button>
+      <button class="tab" data-tab="settings" type="button">系统设定</button>
       <button class="tab" data-tab="logs" type="button">操作日志</button>
     </nav>
   </div>
@@ -47,7 +47,7 @@
           <div><label class="label" for="q-who">投诉者（邮箱或姓名）</label><input type="search" id="q-who"></div>
           <div><label class="label" for="q-kw">关键字（投诉事项 / 编号）</label><input type="search" id="q-kw"></div>
           <div class="shrink"><button class="btn" id="q-clear" type="button">清除筛选</button></div>
-          <div class="shrink"><button class="btn" id="q-reload" type="button">重新整理</button></div>
+          <div class="shrink"><button class="btn" id="q-reload" type="button">重新载入</button></div>
           <div class="shrink"><button class="btn primary" id="q-export" type="button">导出 CSV</button></div>
         </div>
       </div>
@@ -90,7 +90,7 @@
         <div class="row" id="u-add-row">
           <div class="shrink"><select id="u-type"><option>班级</option><option>学会</option></select></div>
           <div><input type="text" id="u-name" placeholder="名称，例：高二理A" maxlength="50"></div>
-          <div class="shrink"><button class="btn primary" id="u-add" type="button">新增</button></div>
+          <div class="shrink"><button class="btn" id="u-add" type="button">新增</button></div>
           <div class="shrink"><button class="btn" id="u-batch" type="button">批量贴上</button></div>
         </div>
         <div class="row" style="margin-top:8px"><div><input type="search" id="u-filter" placeholder="搜索名单"></div></div>
@@ -104,7 +104,7 @@
         <div class="row">
           <div><input type="email" id="t-email" placeholder="邮箱（打完自动查姓名）"></div>
           <div class="hidden" id="t-name-box"><input type="text" id="t-name" placeholder="通讯录查不到，请手填姓名" maxlength="50"></div>
-          <div class="shrink"><button class="btn primary" id="t-save" type="button">新增 / 更新</button></div>
+          <div class="shrink"><button class="btn" id="t-save" type="button">新增 / 更新</button></div>
           <div class="shrink"><button class="btn" id="t-batch" type="button">批量贴上</button></div>
         </div>
         <div class="hint" id="t-found"></div>
@@ -121,7 +121,7 @@
         <div class="row">
           <div><input type="email" id="a-email" placeholder="邮箱（打完自动查姓名）"></div>
           <div class="hidden" id="a-name-box"><input type="text" id="a-name" placeholder="通讯录查不到，请手填姓名" maxlength="50"></div>
-          <div class="shrink"><button class="btn primary" id="a-add" type="button">新增管理员</button></div>
+          <div class="shrink"><button class="btn" id="a-add" type="button">新增管理员</button></div>
         </div>
         <div class="hint" id="a-found"></div>
         <table class="grid" id="admins-table" style="margin-top:8px">
@@ -129,25 +129,25 @@
         </table>
         <p class="hint" id="bootstrap-note"></p>
         </div>
-        <div class="field hidden" id="central-box">
+        <div class="field" id="central-box">
           <label for="central-url">统一权限试算表（「联课处应用中心」那份试算表的网址）</label>
           <input type="text" id="central-url" placeholder="https://docs.google.com/spreadsheets/d/…/edit">
-          <div class="hint">填了 = 管理员改从那边读，照片只经过网页看；清空 = 退回这里的名单。只有系统账号看得到这一格。</div>
-          <div class="actions"><button class="btn primary" id="central-save" type="button">保存网址</button></div>
+          <div class="hint">填了 = 管理员改从那边读，照片只经过网页看；清空 = 退回这里的名单。</div>
+          <div class="actions"><button class="btn primary" id="central-save" type="button" disabled>保存网址</button></div>
           <div id="central-result"></div>
         </div>
       </div>
     </section>
 
-    <!-- 系统设置 -->
+    <!-- 系统设定 -->
     <section id="tab-settings" class="hidden">
       <div class="card">
-        <h2>系统设置</h2>
+        <div class="set-top"><h2>系统设定</h2><span class="sp"></span><span class="hint" id="set-n"></span>
+          <button class="btn" id="set-reload" type="button">重新载入</button><button class="btn primary" id="set-save" type="button" disabled>保存</button></div>
+        <div id="set-result" role="status"></div>
         <div id="set-warn"></div>
         <div id="set-root"></div>
         <form id="set-form" novalidate></form>
-        <div class="actions"><button class="btn primary" id="set-save" type="button">保存设置</button></div>
-        <div id="set-result"></div>
       </div>
       <div class="card">
         <h2>暂存照片</h2>
@@ -163,7 +163,7 @@
         <div class="row">
           <div><label class="label" for="l-action">动作</label><select id="l-action"><option value="">全部</option></select></div>
           <div><label class="label" for="l-kw">关键字（操作者 / 编号 / 详情）</label><input type="search" id="l-kw"></div>
-          <div class="shrink"><button class="btn" id="l-reload" type="button">重新整理</button></div>
+          <div class="shrink"><button class="btn" id="l-reload" type="button">重新载入</button></div>
         </div>
       </div>
       <div class="muted" id="l-count"></div>

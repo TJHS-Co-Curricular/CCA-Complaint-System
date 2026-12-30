@@ -86,7 +86,7 @@ function submitComplaint(req) {
   if (!s.SUBMISSION_OPEN) throw userError_('目前暂停提交投诉。');
   req = req || {};
   const token = String(req.token || '');
-  if (!TOKEN_RE.test(token)) throw userError_('上传批次编号不对，请重新整理网页再试。');
+  if (!TOKEN_RE.test(token)) throw userError_('上传批次编号不对，请重新载入网页再试。');
 
   const cache = CacheService.getScriptCache();
   const finKey = 'fin_' + token;
@@ -94,7 +94,7 @@ function submitComplaint(req) {
   if (done) {
     const d = JSON.parse(done);
     if (d.email === c.email) return { id: d.id, repeated: true };
-    throw userError_('上传批次编号不对，请重新整理网页再试。');
+    throw userError_('上传批次编号不对，请重新载入网页再试。');
   }
 
   const type = String(req.targetType || '');

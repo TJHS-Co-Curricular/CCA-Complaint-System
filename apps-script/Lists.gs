@@ -236,7 +236,7 @@ function adminSetAdminStatus(email, disable, oldStatus) {
     const r = t.rows.filter(function (x) { return normEmail_(x['邮箱']) === e; })[0];
     if (!r) throw userError_('找不到这位管理员。');
     const now0 = adminStatus_(r);
-    if (now0 !== String(oldStatus || '')) throw userError_(e + ' 刚被别人改过（现在是「' + (now0 || '管理员') + '」），请重新整理网页再试。');
+    if (now0 !== String(oldStatus || '')) throw userError_(e + ' 刚被别人改过（现在是「' + (now0 || '管理员') + '」），请重新载入网页再试。');
     if (now0 === want) return { lists: listsView_(c.email), drive: { ok: true, note: '没有变' } };
     if (disable && t.rows.filter(function (x) { return adminStatus_(x) !== ADMIN_DISABLED; }).length <= 1) throw userError_('不能停用最后一位管理员。');
     r['状态'] = want;

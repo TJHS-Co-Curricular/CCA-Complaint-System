@@ -1,15 +1,16 @@
-<!-- Theme.html — 颜色变量（规范名字）、深色模式；全部页面共用的样式。手机优先，不用 CSS 库，亮色 / 暗色两套。 -->
+<!-- Theme.html — 颜色变量（和联课处应用中心同一份颜色值，维护者定 2026-12-30）、深色模式；全部页面共用的样式。手机优先，不用 CSS 库，亮色 / 暗色两套。 -->
 <style>
 :root {
-  --bg: #f5f5f2; --surface: #fcfcfb; --surface-2: #f0efec; --line: #e2e1dc;
-  --text: #1b1b1a; --text-2: #52514e; --muted: #85847e;
-  --accent: #2f6f5e; --accent-soft: #e2f0eb; --accent-ink: #235446;
-  --good: #1a7f37; --warn: #9a6700; --bad: #b3261e;
-  --good-soft: #e6f4ea; --warn-soft: #fff4d6; --bad-soft: #fbe9e7;
+  --bg: #f5f7fa; --surface: #ffffff; --surface-2: #f4f6f9; --line: #dfe5ec;
+  --text: #17212b; --text-2: #3b4652; --muted: #5b6876;
+  --accent: #1f4e79; --accent-soft: #e8f0f8; --accent-ink: #2d6aa3;
+  --good: #1e7a46; --warn: #8a5a00; --bad: #b3261e;
+  --good-soft: #e6f4ea; --warn-soft: #fff6db; --bad-soft: #fde4e1;
+  --hover: #f5f9fd; --focus: #4a8fd1;
   --on-accent: #ffffff; --overlay: rgba(0, 0, 0, .55); --lightbox: rgba(10, 10, 10, .94);
   --lb-text: #f2f2f2; --lb-btn: rgba(255, 255, 255, .12);
   --radius: 10px;
-  --shadow: 0 1px 2px rgba(0,0,0,.05), 0 4px 16px rgba(0,0,0,.06);
+  --shadow: 0 1px 2px rgba(16,24,40,.04);
   --font: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
   --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
   --dur-fast: 120ms; --dur: 200ms; --dur-slow: 400ms; --ease: cubic-bezier(.2,.7,.2,1);
@@ -18,21 +19,21 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #161716; --surface: #1e201f; --surface-2: #262928; --line: #343836;
-    --text: #ecece9; --text-2: #b9b9b4; --muted: #8b8b86;
-    --accent: #5fb39a; --accent-soft: #1f3a32; --accent-ink: #8fd3bd;
-    --good: #5cc27a; --warn: #e0b050; --bad: #f08a80;
-    --good-soft: #1d3324; --warn-soft: #3a3020; --bad-soft: #3d2220;
-    --on-accent: #0f1a16; --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 16px rgba(0,0,0,.3);
+    --bg: #0f1720; --surface: #16212c; --surface-2: #1b2733; --line: #2b3a49;
+    --text: #e3e9ef; --text-2: #c2ccd6; --muted: #93a1ae;
+    --accent: #3f7fbf; --accent-soft: #1b3047; --accent-ink: #8ec1ef;
+    --good: #7fd6a1; --warn: #e8c063; --bad: #f2948b;
+    --good-soft: #173a27; --warn-soft: #3b3215; --bad-soft: #45201d;
+    --hover: #1d2c3b; --focus: #8ec1ef; --shadow: 0 1px 2px rgba(0,0,0,.3);
   }
 }
 :root[data-theme="dark"] {
-  --bg: #161716; --surface: #1e201f; --surface-2: #262928; --line: #343836;
-  --text: #ecece9; --text-2: #b9b9b4; --muted: #8b8b86;
-  --accent: #5fb39a; --accent-soft: #1f3a32; --accent-ink: #8fd3bd;
-  --good: #5cc27a; --warn: #e0b050; --bad: #f08a80;
-  --good-soft: #1d3324; --warn-soft: #3a3020; --bad-soft: #3d2220;
-  --on-accent: #0f1a16; --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 16px rgba(0,0,0,.3);
+  --bg: #0f1720; --surface: #16212c; --surface-2: #1b2733; --line: #2b3a49;
+  --text: #e3e9ef; --text-2: #c2ccd6; --muted: #93a1ae;
+  --accent: #3f7fbf; --accent-soft: #1b3047; --accent-ink: #8ec1ef;
+  --good: #7fd6a1; --warn: #e8c063; --bad: #f2948b;
+  --good-soft: #173a27; --warn-soft: #3b3215; --bad-soft: #45201d;
+  --hover: #1d2c3b; --focus: #8ec1ef; --shadow: 0 1px 2px rgba(0,0,0,.3);
 }
 @media (prefers-reduced-motion: reduce) {
   :root { --dur-fast: 0ms; --dur: 0ms; --dur-slow: 0ms; }
@@ -90,8 +91,10 @@ input[type=text], input[type=email], input[type=search], input[type=number], sel
 }
 input[readonly], textarea[readonly] { background: var(--surface-2); color: var(--text-2); }
 textarea { min-height: 120px; resize: vertical; }
+input.chg, select.chg { background: var(--warn-soft); }   /* 改过还没保存 */
+input:disabled { background: var(--surface-2); color: var(--muted); cursor: not-allowed; }
 input[aria-invalid=true] { border-color: var(--bad); }
-input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
 .seg { display: flex; gap: 8px; }
 .seg label { flex: 1; text-align: center; border: 1px solid var(--line); border-radius: 8px; padding: 10px; cursor: pointer; background: var(--surface); font-weight: 400; margin: 0; }
 .seg input { position: absolute; opacity: 0; pointer-events: none; }
@@ -105,7 +108,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; border-radius: 8px; padding: 10px 16px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; text-decoration: none; transition: opacity var(--dur-fast) var(--ease); white-space: nowrap; }
 .btn:hover { opacity: .85; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
-.btn.danger { color: var(--bad); border-color: var(--bad); }
+.btn.danger { color: var(--bad); }
 .btn.small { padding: 5px 10px; font-size: .85rem; }
 .btn.block { width: 100%; padding: 14px; font-size: 1.05rem; }
 .btn[disabled] { opacity: .5; cursor: not-allowed; }
@@ -148,12 +151,12 @@ label.btn { position: relative; }
 .table-wrap { width: 100%; }
 table.grid { width: 100%; border-collapse: collapse; background: var(--surface); }
 table.grid th, table.grid td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; white-space: nowrap; }
-table.grid th { background: var(--surface-2); font-weight: 600; font-size: .9rem; position: sticky; top: 0; }
+table.grid th { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; font-size: .9rem; position: sticky; top: 0; }
 table.grid td:last-child, table.grid th:last-child { white-space: normal; }
 table.grid td.wrap-cell { white-space: normal; max-width: 420px; }
 table.grid td.num, table.grid th.num { text-align: right; font-variant-numeric: tabular-nums; }
 table.grid tr.click { cursor: pointer; }
-table.grid tr.click:hover td { background: var(--accent-soft); }
+table.grid tr.click:hover td { background: var(--hover); }
 .clip { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 @media (max-width: 760px) {
   table.grid thead { display: none; }
@@ -166,6 +169,25 @@ table.grid tr.click:hover td { background: var(--accent-soft); }
   .row > * { flex-basis: 100%; }
   .row > .shrink { flex-basis: auto; }
 }
+
+/* 管理页（电脑）：字和格子的大小照其他联课处系统；手机和老师页维持大一点，方便点 */
+.set-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.set-top h2 { margin: 0; }
+.set-top .sp { flex: 1; }
+@media (min-width: 761px) {
+  .appbar { font-size: 14px; }
+  .wide { font-size: 14px; }
+  .wide input, .wide select, .wide textarea { font-size: 14px; padding: 6px 8px; }
+  .wide .btn { padding: 6px 14px; }
+  .wide .btn.small { padding: 2px 10px; }
+  .wide h2 { font-size: 16px; }
+  .wide table.grid th, .wide table.grid td { padding: 6px 8px; }
+  #set-form { max-width: 860px; }
+  #set-form .field { display: grid; grid-template-columns: 250px 1fr; gap: 4px 12px; align-items: center; margin: 0 0 8px; }
+  #set-form .field > label { margin: 0; font-weight: 400; }
+  #set-form .field > .hint { grid-column: 2; margin: 0 0 4px; }
+}
+.card h2 { color: var(--accent-ink); }
 
 /* 弹窗 */
 .modal-bg { position: fixed; inset: 0; background: var(--overlay); z-index: 50; display: flex; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow-y: auto; animation: fade var(--dur) var(--ease); }
@@ -190,7 +212,7 @@ dl.kv dd { margin: 0; word-break: break-word; }
 
 /* 提示条 */
 .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 100; background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; box-shadow: var(--shadow); max-width: 92vw; white-space: pre-wrap; animation: fade var(--dur) var(--ease); }
-.toast.bad { background: var(--bad); color: var(--on-accent); }
+.toast.bad { background: var(--bad-soft); color: var(--bad); border: 1px solid var(--bad); }
 
 .progress { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin: 8px 0; }
 .progress > div { height: 100%; width: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform var(--dur) var(--ease); }

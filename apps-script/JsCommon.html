@@ -226,7 +226,7 @@
 
   /** 分页：按钮或导航列链接 [data-tab=x] 对应区块 #tab-x。
    *  导航列的链接有真正的网址（?tab=x），在同一页时直接切换、不重新打开网页；按住 Ctrl 等照浏览器原本的做法。 */
-  function initTabs(onShow) {
+  function initTabs(onShow, leaveOk) {   // leaveOk() → Promise<可以离开吗>：有改过还没保存的先问
     var btns = $all('[data-tab]');
     function show(name) {
       btns.forEach(function (b) {
@@ -241,7 +241,9 @@
       b.addEventListener('click', function (ev) {
         if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button > 0) return;
         ev.preventDefault();
-        show(b.getAttribute('data-tab'));
+        var name = b.getAttribute('data-tab');
+        if (!leaveOk) { show(name); return; }
+        leaveOk().then(function (ok) { if (ok) show(name); });
       });
     });
     return show;
