@@ -1,0 +1,126 @@
+<!-- Busy.html — 载入中遮罩：等后端时整页盖住，「载入中…」居中，鼠标、键盘都按不到下面的按钮（联课处各系统共用，维护者定 2026-12-31）。 -->
+<style>
+  /* 每个网页的 <head> 在 Theme 后面 include_('Busy')。
+     防止中途再按一次把保存打断或送两次；全部请求回来（成功或失败）才拿掉。
+     范本：claude-rules/templates/apps-script/apps-script/Busy.html；改了范本，各系统一起换（各系统的这个文件要和范本一模一样）。 */
+  #busyMask { position: fixed; inset: 0; z-index: 2147483000; display: none; align-items: center; justify-content: center; background: transparent; cursor: progress; }
+  #busyMask.on { display: flex; }
+  #busyMask.show { background: rgba(15, 23, 42, .28); }
+  #busyMask .busy-box { display: none; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 10px; background: var(--surface, Canvas); color: var(--text, CanvasText); box-shadow: 0 8px 28px rgba(0, 0, 0, .28); font-size: 16px; font-weight: 600; }
+  #busyMask.show .busy-box { display: flex; }
+  #busyMask .busy-spin { width: 18px; height: 18px; box-sizing: border-box; border: 3px solid currentColor; border-right-color: transparent; border-radius: 50%; opacity: .7; animation: busySpin .8s linear infinite; }
+  @keyframes busySpin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { #busyMask .busy-spin { animation: none; } }
+  @media print { #busyMask { display: none !important; } }
+</style>
+<script>
+/**
+ * Busy：自动接管 google.script.run，每个请求送出就盖上遮罩，回来就拿掉（几个同时在等，全部回来才拿掉）。
+ * 各页面原本的写法不用改。
+ *   Busy.quiet(function () { …google.script.run… })  背景刷新不要遮罩时用（例：每 5 分钟自动更新）
+ *   Busy.on() / Busy.off()                            几个请求连着做（中间会重试、读文件）时，整段盖住；一定成对
+ */
+(function () {
+  if (window.Busy) return;
+  var SHOW_MS = 200;          // 很快就回来的请求不闪一下（这段时间照样挡住按键）
+  var HIDE_MS = 80;           // 连着送下一个请求时不闪
+  var MAX_MS = 7 * 60 * 1000; // 后端最多跑 6 分钟；过了还没回来就不再挡，免得网页永远卡住
+  var n = 0, quiet = 0, mask = null, showT = null, hideT = null, lastFocus = null;
+
+  function box() {
+    if (mask) return mask;
+    mask = document.createElement('div');
+    mask.id = 'busyMask';
+    mask.setAttribute('role', 'status');
+    mask.setAttribute('aria-live', 'polite');
+    mask.innerHTML = '<div class="busy-box"><span class="busy-spin" aria-hidden="true"></span><span class="busy-text">载入中…</span></div>';
+    (document.body || document.documentElement).appendChild(mask);
+    return mask;
+  }
+  /** 页面自己的全屏载入画面已经显示（例：场地借用的 .loading-overlay）：只挡按键，不再叠一层字 */
+  function ownShown() {
+    var o = document.querySelectorAll('.loading-overlay');
+    for (var i = 0; i < o.length; i++) if (getComputedStyle(o[i]).display !== 'none') return true;
+    return false;
+  }
+  function on() {
+    n++;
+    clearTimeout(hideT);
+    var m = box();
+    if (m.classList.contains('on')) return;
+    m.classList.add('on');
+    lastFocus = document.activeElement;
+    if (lastFocus && lastFocus !== document.body && lastFocus.blur) lastFocus.blur();
+    clearTimeout(showT);
+    showT = setTimeout(function () { if (n > 0 && !ownShown()) m.classList.add('show'); }, SHOW_MS);
+  }
+  function off() {
+    if (n <= 0) return;
+    n--;
+    if (n > 0) return;
+    clearTimeout(hideT);
+    hideT = setTimeout(function () {
+      if (n > 0 || !mask) return;
+      clearTimeout(showT);
+      mask.classList.remove('on', 'show');
+      var a = document.activeElement;
+      if (lastFocus && lastFocus.focus && document.contains(lastFocus) && (!a || a === document.body)) { try { lastFocus.focus(); } catch (e) {} }
+      lastFocus = null;
+    }, HIDE_MS);
+  }
+  function busyNow() { return !!(mask && mask.classList.contains('on')); }
+
+  // 键盘：遮罩在的时候 Tab / Enter / 空格 / 打字都不送到下面（Ctrl、⌘ 组合键和 F1~F12 照常，例：F5 刷新、复制）
+  function stopKey(e) {
+    if (!busyNow()) return;
+    if (e.ctrlKey || e.metaKey || /^F\d+$/.test(e.key || '')) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  document.addEventListener('keydown', stopKey, true);
+  document.addEventListener('keypress', stopKey, true);
+  document.addEventListener('focusin', function (e) {
+    if (busyNow() && e.target && e.target.blur && e.target !== mask) e.target.blur();
+  }, true);
+
+  function copy(a, b) { var o = {}, k; for (k in a) o[k] = a[k]; for (k in b) o[k] = b[k]; return o; }
+  /** 包住一个 google.script.run（连同 withSuccessHandler / withFailureHandler / withUserObject 串起来的） */
+  function wrap(real, st) {
+    return new Proxy({}, {
+      get: function (_, k) {
+        if (k === '__busy') return true;
+        if (k === 'withSuccessHandler') return function (f) { return wrap(real, copy(st, { ok: f })); };
+        if (k === 'withFailureHandler') return function (f) { return wrap(real, copy(st, { bad: f })); };
+        if (k === 'withUserObject') return function (u) { return wrap(real, copy(st, { u: u, hasU: true })); };
+        if (typeof k !== 'string' || k === 'then' || k === 'toJSON') return undefined;
+        return function () {
+          var args = arguments, q = quiet > 0, done = false, t = null;
+          function fin() { if (done) return; done = true; clearTimeout(t); if (!q) off(); }
+          var r = real
+            .withSuccessHandler(function (v, u) { fin(); if (st.ok) st.ok(v, u); })
+            .withFailureHandler(function (e, u) { fin(); if (st.bad) st.bad(e, u); else setTimeout(function () { throw e; }); });
+          if (st.hasU) r = r.withUserObject(st.u);
+          if (!q) { on(); t = setTimeout(fin, MAX_MS); }
+          try { return r[k].apply(r, args); } catch (e) { fin(); throw e; }
+        };
+      }
+    });
+  }
+
+  window.Busy = {
+    on: on,
+    off: off,
+    quiet: function (fn) { quiet++; try { return fn(); } finally { quiet--; } },
+    isOn: busyNow
+  };
+
+  try {
+    var g = window.google && window.google.script;
+    if (g && g.run && typeof Proxy === 'function' && g.run.__busy !== true) {
+      var p = wrap(g.run, {});
+      try { g.run = p; } catch (e) {}
+      if (g.run !== p) Object.defineProperty(g, 'run', { value: p, configurable: true, writable: true });
+    }
+  } catch (e) { /* 包不住就照旧（不挡），不影响网页 */ }
+})();
+</script>
