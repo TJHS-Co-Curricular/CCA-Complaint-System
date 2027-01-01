@@ -54,6 +54,6 @@ function doGet(e) {
 
 /** 在 HTML 模板里用 <?!= include_('Theme') ?> 嵌入其它文件。只接受固定的几个名字。名字以 _ 结尾：网页的 google.script.run 叫不到。 */
 function include_(name) {
-  if (!/^(Theme|Busy|Js[A-Za-z]+)$/.test(String(name))) throw new Error('include_：不接受的文件名 ' + name);
+  if (!/^(Theme|Busy|Account|Js[A-Za-z]+)$/.test(String(name))) throw new Error('include_：不接受的文件名 ' + name);
   return HtmlService.createHtmlOutputFromFile(name).getContent();
 }

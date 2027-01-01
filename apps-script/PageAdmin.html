@@ -6,6 +6,7 @@
   <meta charset="utf-8">
   <?!= include_('Theme') ?>
   <?!= include_('Busy') ?>
+  <?!= include_('Account') ?>
 </head>
 <body>
   <!-- 顶部导航列：和老师页同一排完整的链接，「管理」标为目前页；点其它链接回到老师页的那一页（70-web-ui 第 6 节，方案甲） -->
@@ -174,7 +175,7 @@
     </section>
   </main>
 
-  <footer class="foot"><? if (me) { ?><span class="who">登入者：<span id="who"><?= me ?></span></span><? } ?><span class="copy">© <?= year ?> 循人中学 · <?= appName ?> · v<?= appVersion ?></span></footer>
+  <footer class="foot"><? if (me) { ?><span class="who">登入者：<span id="who" title="角色：管理员"><?= me ?></span></span><? } ?><span class="copy">© <?= year ?> 循人中学 · <?= appName ?> · v<?= appVersion ?></span></footer>
 
   <?!= include_('JsCommon') ?>
   <?!= include_('JsAdmin') ?>

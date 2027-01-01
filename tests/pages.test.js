@@ -56,9 +56,9 @@ test('顶部导航列：一排链接「提交投诉 · 我的投诉 · 管理」
 test('用户名：每个页面的页脚先「登入者：姓名(电邮)」，再 ©；名字经过转义；没有邮箱就不显示', () => {
   PAGES.forEach((p) => {
     const foot = render(p).match(/<footer class="foot">[\s\S]*?<\/footer>/)[0];
-    assert.match(foot, /^<footer class="foot"><span class="who">登入者：<span id="who">测试老师甲\(teacher1@school\.test\)<\/span><\/span><span class="copy">© 2026 /, p);
+    assert.match(foot, /^<footer class="foot"><span class="who">登入者：<span id="who"(?: title="角色：(?:管理员|老师)")?>测试老师甲\(teacher1@school\.test\)<\/span><\/span><span class="copy">© 2026 /, p);
     assert.doesNotMatch(render(p, { me: '' }).match(/<footer[\s\S]*?<\/footer>/)[0], /登入者/, p + ' 没有邮箱不显示');
-    assert.match(render(p, { me: '<b>x</b>(a@b.c)' }), /登入者：<span id="who">&lt;b&gt;x&lt;\/b&gt;\(a@b\.c\)</, p + ' 转义');
+    assert.match(render(p, { me: '<b>x</b>(a@b.c)' }), /登入者：<span id="who"[^>]*>&lt;b&gt;x&lt;\/b&gt;\(a@b\.c\)</, p + ' 转义');
   });
 });
 

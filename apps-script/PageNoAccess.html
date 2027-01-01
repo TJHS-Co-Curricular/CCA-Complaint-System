@@ -6,9 +6,10 @@
   <meta charset="utf-8">
   <?!= include_('Theme') ?>
   <?!= include_('Busy') ?>
+  <?!= include_('Account') ?>
 </head>
 <body>
-  <header class="appbar noprint">
+  <header class="appbar noprint" data-app-url="<?= appUrl ?>">
     <span class="brand"><span class="seal" aria-hidden="true">投<br>诉</span><span class="bname"><?= appName ?><small>循人中学联课活动处</small></span></span>
     <span class="sp"></span>
     <span class="acct"><span class="ver">v<?= appVersion ?></span></span>
@@ -18,6 +19,7 @@
     <div class="card" style="margin-top:40px;text-align:center">
       <h1>班级 / 学会投诉记录</h1>
       <div class="notice warn"><?= message ?></div>
+      <div data-account-help></div>
       <p class="muted">如有疑问，请联络循人中学联课活动处。</p>
     </div>
   </main>

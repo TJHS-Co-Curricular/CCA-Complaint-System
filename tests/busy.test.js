@@ -41,6 +41,29 @@ test('载入中遮罩：每个网页都盖得住，送出就挡、全部回来�
   bok('载入中遮罩：全部回来（含失败）才拿掉，原本的回调照常', !on() && got[1] === '错:x');
   bctx.Busy.quiet(() => bctx.google.script.run.apiC()); tick();
   bok('载入中遮罩：Busy.quiet（背景刷新）不挡', !on() && calls.length === 3);
+  // ===== 顶栏右边显示现在的账号（维护者定 2027-01-01）：共用文件 Account.html，和 claude-rules 范本一样 =====
+  {
+    const ACC_SKIP = [];   // 公开页、对话框、电视看板不显示
+    const acc = bread('Account.html');
+    const apages = fs.readdirSync(BDIR).filter(f => f.endsWith('.html') && /<!DOCTYPE html>/i.test(bread(f)) && !ACC_SKIP.includes(f));
+    bok('显示账号：每个网页都 include_(\'Account\')', apages.length > 0 && apages.every(f => /include_\('Account'\)/.test(bread(f))), apages.filter(f => !/include_\('Account'\)/.test(bread(f))));
+    bok('显示账号：没有权限的说明页写明现在的账号和怎么办', /data-account-help/.test(bread('PageNoAccess.html')));
+    const run = (bar, title) => {
+      const node = at => ({ getAttribute: k => at[k] || null, textContent: '' });
+      const actx = { document: { body: node({}), addEventListener() {}, querySelector: s => s === '.appbar' ? node(bar) : s === 'footer #who' ? node({ title }) : null }, addEventListener() {}, setTimeout() {}, encodeURIComponent };
+      actx.window = actx;
+      vm.createContext(actx);
+      vm.runInContext(/<script>([\s\S]*)<\/script>/.exec(acc)[1], actx);
+      return actx.Account;
+    };
+    const a1 = run({ 'data-me': '测试老师(t1@test.tjhs)', 'data-app-url': 'https://script.google.com/macros/s/ABC/exec?page=x' }, '角色：管理员'), i1 = a1.info();
+    bok('显示账号：分得出姓名、电邮、角色', i1.name === '测试老师' && i1.mail === 't1@test.tjhs' && i1.role === '管理员' && !i1.guest, i1);
+    const back = decodeURIComponent(decodeURIComponent(a1.switchUrl()));
+    bok('显示账号：换账号 = 先登出 → Google 登入 → 回到学校专用网址', back === 'https://accounts.google.com/Logout?continue=https://accounts.google.com/ServiceLogin?continue=https://script.google.com/a/macros/test.tjhs/s/ABC/exec?page=x', back);
+    bok('显示账号：不是 Apps Script 的网址不带过去', run({ 'data-me': 't1@test.tjhs', 'data-app-url': 'https://example.com/exec' }).switchUrl() === '');
+    const g = run({ 'data-guest': '只能查看' }).info();
+    bok('显示账号：没登入显示「没登入」，没写 data-guest 的公开页不显示', g.guest === '只能查看' && g.name === '' && !run({}).info().guest);
+  }
   assert.deepEqual(fails, []);
   assert.ok(pass >= 7);
 });

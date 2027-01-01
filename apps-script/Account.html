@@ -1,0 +1,187 @@
+<!-- Account.html — 顶栏右边显示现在用的账号，按一下可以看清楚、换账号（联课处各系统共用，维护者定 2027-01-01）。 -->
+<style>
+  /* 每个网页的 <head> 在 Busy 后面 include_('Account')，没有权限的说明页也要。
+     范本：claude-rules/templates/apps-script/apps-script/Account.html；改了范本，各系统一起换（各系统的这个文件要和范本一模一样）。 */
+  .appbar .acct-chip { display: flex; align-items: center; gap: 8px; align-self: center; flex: none; max-width: 230px; margin-left: auto; padding: 3px 12px 3px 4px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 22px; background: rgba(255, 255, 255, .08); color: inherit; font: inherit; line-height: 1.25; text-align: left; cursor: pointer; }
+  .appbar .acct-chip:hover, .appbar .acct-chip[aria-expanded="true"] { border-color: rgba(255, 255, 255, .5); background: rgba(255, 255, 255, .14); }
+  .acct-chip .acct-tx, .acct-who .acct-tx { min-width: 0; }
+  .acct-chip b, .acct-chip i { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; }
+  .acct-chip b { font-size: 13px; font-weight: 600; }
+  .acct-chip i { font-size: 11px; opacity: .75; }
+  .acct-av { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--bar-gold, var(--tj-gold, Highlight)); color: rgba(0, 0, 0, .78); font-size: 14px; font-weight: 700; }
+  .acct-av.none { background: transparent; border: 2px dashed currentColor; color: inherit; opacity: .8; }
+  #acctPop { position: fixed; z-index: 2147482000; box-sizing: border-box; width: 330px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: 16px; border: 1px solid var(--line, GrayText); border-radius: 12px; background: var(--surface, Canvas); color: var(--text, CanvasText); box-shadow: 0 12px 32px rgba(0, 0, 0, .28); font-size: 14px; line-height: 1.6; text-align: left; }
+  #acctPop[hidden] { display: none; }
+  .acct-who { display: flex; align-items: center; gap: 12px; }
+  .acct-who .acct-av { width: 42px; height: 42px; font-size: 18px; }
+  .acct-who b { display: block; font-size: 15px; overflow-wrap: anywhere; }
+  .acct-who span span { display: block; color: var(--muted, GrayText); font-size: 13px; overflow-wrap: anywhere; }
+  .acct-role { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line, GrayText); font-size: 13px; overflow-wrap: anywhere; }
+  .acct-note { margin: 10px 0 0; color: var(--muted, GrayText); font-size: 13px; }
+  .acct-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .acct-acts a, .acct-acts button { display: inline-block; box-sizing: border-box; padding: 8px 14px; border: 1px solid var(--line, GrayText); border-radius: 8px; background: var(--surface, Canvas); color: var(--text, CanvasText); font: inherit; font-size: 14px; line-height: 1.4; text-decoration: none; cursor: pointer; }
+  .acct-acts .acct-go { border-color: var(--accent, var(--tj-blue, Highlight)); background: var(--accent, var(--tj-blue, Highlight)); color: var(--on-accent, HighlightText); font-weight: 600; }
+  .acct-acts [hidden], .acct-ask[hidden] { display: none; }
+  .acct-help { box-sizing: border-box; max-width: 520px; margin: 14px auto; padding: 18px; border: 1px solid var(--line, GrayText); border-radius: 12px; background: var(--surface, Canvas); color: var(--text, CanvasText); font-size: 14px; line-height: 1.7; text-align: left; }
+  .acct-help .acct-who { margin: 8px 0 10px; }
+  .acct-help ol { margin: 0; padding-left: 20px; }
+  /* 手机：第一行 系统名 + 主题 + 账号，第二行一排链接（放不下就左右滑）；版本号页脚有 */
+  @media (max-width: 720px) {
+    .appbar .acct-chip { order: 2; max-width: 116px; gap: 6px; padding-right: 9px; margin-left: 0; }
+    .appbar .acct-chip .acct-av { width: 24px; height: 24px; font-size: 12px; }
+    .appbar .acct-chip i, .appbar .ver { display: none; }
+    .appbar { column-gap: 8px; }
+    .appbar > .brand { flex: 1 1 0; min-width: 0; margin-right: auto; white-space: normal; line-height: 1.25; }
+    .appbar > .brand .seal { flex: none; }
+    .appbar > .brand > span { min-width: 0; white-space: normal; }
+    .appbar > .links { order: 3; flex: 1 0 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+    .appbar > .links:empty, .appbar > .sp { display: none; }
+    .appbar > .links a { flex: none; white-space: nowrap; }
+  }
+  @media print { .acct-chip, #acctPop, .acct-help { display: none !important; } }
+</style>
+<script>
+/**
+ * Account：把 doGet 已经放进网页的「登入者」搬一份到顶栏右边。只负责显示，权限照旧由后端判定。
+ *   账号：顶栏的 data-me="姓名(电邮)" → body 的 data-me → 页脚的 #who，先找到哪个用哪个
+ *   角色：顶栏的 data-role，或页脚 #who 的提示文字（「角色：管理员」），后来才填也会跟着更新
+ *   没登入也打得开的系统：顶栏写 data-guest="只能查看" → 显示「没登入」；没写就什么都不显示（例：公开的查询页）
+ *   回来的网址：目前页的链接 → 顶栏的 data-app-url → 顶栏第一个链接 → 没有权限页的「回到…」
+ *   没有权限的说明页放 <div data-account-help></div>，会填上「现在用的账号、怎么办」
+ */
+(function () {
+  if (window.Account) return;
+  var EXEC = /^https:\/\/script\.google\.com\/[^\s"'<>]+\/exec(\?[^\s"'<>#]*)?$/;
+  var chip = null, pop = null;
+
+  function q(s) { return document.querySelector(s); }
+  function el(tag, cls, text) { var x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; }
+  function footWho() { return q('footer #who'); }
+
+  function info() {
+    var bar = q('.appbar'), w = footWho();
+    var at = function (x, k) { return (x && x.getAttribute(k)) || ''; };
+    var t = (at(bar, 'data-me') || at(document.body, 'data-me') || (w ? w.textContent : '')).trim();
+    var m = /^(.*)\(([^()\s]+@[^()\s]+)\)$/.exec(t);
+    var mail = m ? m[2] : /^[^\s@]+@[^\s@]+$/.test(t) ? t : '';
+    return {
+      name: (m ? m[1].trim() : '') || t, mail: mail, guest: t ? '' : at(bar, 'data-guest'),
+      role: (at(bar, 'data-role') || at(w, 'title')).replace(/^角色：/, '').replace(/^（没有）$/, '没有角色').trim()
+    };
+  }
+
+  /** 换好账号后回来的网址；改成学校专用写法（/a/macros/学校网域/），浏览器有几个账号时才不会认错（2027-01-01 实测） */
+  function backUrl(mail) {
+    var bar = q('.appbar'), c = [], on = q('.appbar .links a.on[href]'), first = q('.appbar a[href*="/exec"]'), main = q('main a[href*="/exec"]');
+    if (on) c.push(on.href);
+    if (bar) c.push(bar.getAttribute('data-app-url') || '');
+    if (first) c.push(first.href.split('?')[0]);   // 不带 ?page=…，免得回到只有管理员能开的那一页
+    if (main) c.push(main.href);
+    var u = c.filter(function (x) { return EXEC.test(x); })[0] || '';
+    var d = mail.split('@')[1];
+    return d ? u.replace(/^(https:\/\/script\.google\.com)\/macros\/s\//, '$1/a/macros/' + d + '/s/') : u;
+  }
+  /** 先登出，再到 Google 的登入页，登入后回到系统。只用「选账号」不够：旧账号还在时，iPhone 会出现「无法打开该文件」（2027-01-01 实测） */
+  function switchUrl(mail) {
+    var u = backUrl(mail);
+    return u ? 'https://accounts.google.com/Logout?continue=' + encodeURIComponent('https://accounts.google.com/ServiceLogin?continue=' + encodeURIComponent(u)) : '';
+  }
+
+  function avatar(i) { var a = el('span', 'acct-av' + (i.guest ? ' none' : ''), i.guest ? '?' : (i.name.replace(/^[^0-9A-Za-z\u00c0-\uffff]+/, '').charAt(0) || '?').toUpperCase()); a.setAttribute('aria-hidden', 'true'); return a; }
+  function whoBox(i) {
+    var d = el('div', 'acct-who'), t = el('span', 'acct-tx');
+    t.appendChild(el('b', '', i.guest ? '没有认到学校账号' : i.name));
+    if (i.guest) t.appendChild(el('span', '', i.guest));
+    else if (i.mail && i.mail !== i.name) t.appendChild(el('span', '', i.mail));
+    d.appendChild(avatar(i)); d.appendChild(t);
+    return d;
+  }
+  /** 「换另一个账号」：先说明会登出全部 Google 账号，再按一次才去 */
+  function switchBox(i) {
+    var box = el('div'), acts = el('div', 'acct-acts'), ask = el('div', 'acct-ask'), url = switchUrl(i.mail);
+    if (!url) { box.appendChild(el('p', 'acct-note', '要换账号：请先登出 Google，再用学校账号重新打开这个网址。')); return box; }
+    var b = el('button', 'acct-go', i.guest ? '用学校账号登入' : '换另一个账号');
+    b.type = 'button';
+    acts.appendChild(b);
+    ask.hidden = true;
+    ask.appendChild(el('p', 'acct-note', '会先登出这个浏览器里的全部 Google 账号（包括 Gmail），再请你用学校账号登入。还没保存的修改请先保存。'));
+    var a2 = el('div', 'acct-acts'), go = el('a', 'acct-go', '登出并重新登入'), no = el('button', '', '取消');
+    go.href = url; go.target = '_top'; no.type = 'button';
+    a2.appendChild(go); a2.appendChild(no); ask.appendChild(a2);
+    b.onclick = function () { acts.hidden = true; acts.style.display = 'none'; ask.hidden = false; go.focus(); place(); };
+    no.onclick = function () { ask.hidden = true; acts.hidden = false; acts.style.display = ''; b.focus(); };
+    box.appendChild(acts); box.appendChild(ask);
+    return box;
+  }
+
+  function place() {
+    if (!pop || pop.hidden || !chip) return;
+    var r = chip.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+    pop.style.left = Math.max(8, Math.min(r.right - w, document.documentElement.clientWidth - w - 8)) + 'px';
+    pop.style.top = Math.max(8, Math.min(r.bottom + 6, window.innerHeight - h - 8)) + 'px';
+  }
+  function close(back) {
+    if (!pop || pop.hidden) return;
+    pop.hidden = true;
+    chip.setAttribute('aria-expanded', 'false');
+    if (back) chip.focus();
+  }
+  function open() {
+    var i = info();
+    if (!pop) {
+      pop = el('div'); pop.id = 'acctPop';
+      pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', '现在用的账号');
+      document.body.appendChild(pop);
+    }
+    pop.textContent = '';
+    pop.appendChild(whoBox(i));
+    if (i.role) pop.appendChild(el('p', 'acct-role', '身份：' + i.role));
+    pop.appendChild(switchBox(i));
+    pop.hidden = false;
+    chip.setAttribute('aria-expanded', 'true');
+    place();
+  }
+
+  function draw() {
+    var bar = q('.appbar'), i = info();
+    if (bar && (i.name || i.guest)) {
+      if (!chip) {
+        chip = el('button', 'acct-chip noprint'); chip.type = 'button';
+        chip.setAttribute('aria-haspopup', 'dialog'); chip.setAttribute('aria-expanded', 'false');
+        chip.onclick = function () { if (pop && !pop.hidden) close(); else open(); };
+        bar.appendChild(chip);
+      }
+      var t = el('span', 'acct-tx'), sub = i.guest || i.role.split('，')[0] || (i.mail !== i.name ? i.mail : '');
+      t.appendChild(el('b', '', i.guest ? '没登入' : i.name));
+      if (sub) t.appendChild(el('i', '', sub));
+      chip.textContent = '';
+      chip.appendChild(avatar(i)); chip.appendChild(t);
+      chip.title = i.guest ? '没有认到学校账号' : '现在用的账号：' + (i.mail || i.name);
+    }
+    var help = q('[data-account-help]');
+    if (help && !help.firstChild) {
+      help.className = 'acct-help noprint';
+      help.appendChild(el('div', '', '你现在用的账号：'));
+      help.appendChild(whoBox(i.name ? i : { guest: '请用学校的 Google 账号登入', name: '', mail: '', role: '' }));
+      var ol = el('ol');
+      ol.appendChild(el('li', '', '用错账号了：按下面的按钮，换成学校账号。'));
+      ol.appendChild(el('li', '', '账号没错：请把这个画面截图给联课处。'));
+      help.appendChild(ol);
+      help.appendChild(switchBox(i));
+    }
+  }
+
+  function start() {
+    draw();
+    // 角色要等后端回来才填进页脚的提示文字：填了就更新右上角
+    var w = footWho();
+    if (w && window.MutationObserver) new MutationObserver(draw).observe(w, { attributes: true, attributeFilter: ['title'], childList: true });
+  }
+  document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 0); });   // 等页面自己画好页脚
+  document.addEventListener('click', function (e) { if (pop && !pop.hidden && !pop.contains(e.target) && !chip.contains(e.target)) close(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && pop && !pop.hidden) { e.stopPropagation(); close(true); } }, true);
+  window.addEventListener('resize', place);
+
+  window.Account = { refresh: draw, info: info, switchUrl: function () { return switchUrl(info().mail); } };
+})();
+</script>
