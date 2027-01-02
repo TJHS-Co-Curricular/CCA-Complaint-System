@@ -2,7 +2,8 @@
 
 > 通用规范在全局规则（`~/.claude/rules/zhijie-standard/`，Apps Script 项目看 `lang-apps-script.md`），这里**只写本项目特有、或和全局不同的内容**。
 > 和全局不同的地方写在「本项目例外」，并说明原因。版本记录见 `CHANGELOG.md`；当前版本见 `apps-script/Config.gs` 的 `APP_VERSION`。
-> 本项目 2026-12-14 对齐 `claude-rules/templates/apps-script` 起始包（分支 `align-standard`）。
+> 本项目 2026-12-14 对齐 `claude-rules/templates/apps-script` 起始包（已合并进 `main`）。
+> 各系统现在的版本、哪些还没推送：看上层 `CCA-System/CLAUDE.md` 第 5 节（只记在那里，这里不重复）。
 
 ## 1. 项目一句话
 
@@ -43,6 +44,8 @@ apps-script/         ← clasp 的根目录，这里的文件全部会上传到 
   Theme.html         颜色变量（规范名字）、深色模式三段、全部样式
   Page*.html         老师页 / 管理页（?page=admin）/ 没有权限
   Js*.html           前端逻辑（命名空间 App，所有后端呼叫经过 App.api）
+  Page*.html         三个网页：老师页、管理页、没有权限的说明页
+  Busy.html / Account.html  载入中遮罩、右上角现在的账号（和范本一模一样，不要改）
 ```
 
 - 数据流：Photos / Complaints（读写）→ Validate（规则）→ 网页；网页筛选和导出共用同一组编号（导出送的是网页上筛选出来的编号清单），所以两边一定一样。
